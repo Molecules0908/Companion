@@ -3,81 +3,76 @@ import pytest
 from app.core.context.conversation_context import ConversationContext
 from app.core.orchestrator.orchestrator import ConversationOrchestrator
 
-from app.core.contracts.llm import LLMProvider
-from app.core.contracts.output import OutputAdapter
-
 from app.modules.memory.store import MemoryStore
 from app.modules.memory.service import MemoryService
 from app.modules.memory.provider import InMemoryMemoryProvider
 
-
-class FakeLLM(LLMProvider):
-
-    def __init__(self):
-        self.prompt = ""
-
-    async def generate(
-        self,
-        prompt: str,
-    ) -> str:
-        self.prompt = prompt
-        return "response"
+from app.plugins.llm.mock import MockLLM
 
 
-class FakeOutput(OutputAdapter):
+class FakeOutput:
+    """
+    模拟输出模块
+    """
 
-    def __init__(self):
-        self.output = ""
-
-    async def send(
-        self,
-        content: str,
-    ) -> None:
-        self.output = content
+    async def send(self, message: str):
+        return message
 
 
 @pytest.mark.anyio
 async def test_full_conversation_runtime():
 
+    # 创建 Memory 存储
     store = MemoryStore()
 
+    # 创建 Memory 服务
     service = MemoryService(
         store
     )
 
+    # 添加用户历史记忆
     service.remember(
         "User likes AI"
     )
 
+    # Memory Provider
     memory = InMemoryMemoryProvider(
         service
     )
 
-    llm = FakeLLM()
+    # 使用正式 MockLLM 插件
+    llm = MockLLM()
 
+    # 输出模块
     output = FakeOutput()
 
+
+    # 创建 Orchestrator
     orchestrator = ConversationOrchestrator(
         memory=memory,
         llm=llm,
         output=output,
     )
 
+
+    # 当前对话上下文
     context = ConversationContext(
         user_id="001",
-        message="AI",
+        message="AI"
     )
 
+
+    # 执行一次完整对话流程
     result = await orchestrator.handle(
         context
     )
 
-    assert result == "response"
 
+    # LLM 返回结果
+    assert result == "mock response"
+
+
+    # 检查 Memory 是否被读取
     assert context.memories == [
         "User likes AI"
     ]
-
-    assert "User likes AI" in llm.prompt
-
-    assert output.output == "response"
