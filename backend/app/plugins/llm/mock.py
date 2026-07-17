@@ -1,9 +1,10 @@
-from app.plugins.llm.base import LLMPlugin
+from app.core.contracts.llm import LLMProvider
 
 
-class MockLLM(LLMPlugin):
+class MockLLM(LLMProvider):
     """
-    Simple fake LLM implementation.
+    Mock LLM implementation.
+
     Used for development and testing.
     """
 
