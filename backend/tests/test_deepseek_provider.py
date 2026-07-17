@@ -1,6 +1,7 @@
 import pytest
 
 from app.core.config.settings import Settings
+from app.infrastructure.http.client import HTTPClient
 from app.plugins.llm.deepseek import DeepSeekLLM
 
 
@@ -11,8 +12,11 @@ async def test_deepseek_provider():
         deepseek_api_key="test-key"
     )
 
+    client = HTTPClient()
+
     llm = DeepSeekLLM(
-        settings
+        settings,
+        client,
     )
 
     result = await llm.generate(
