@@ -9,6 +9,10 @@ from app.modules.memory.store import MemoryStore
 from app.modules.memory.service import MemoryService
 from app.modules.memory.provider import InMemoryMemoryProvider
 
+from app.modules.personality.profile import PersonalityProfile
+from app.modules.personality.service import PersonalityService
+from app.modules.personality.provider import PersonalityProvider
+
 
 class DummyOutput:
     """
@@ -52,12 +56,31 @@ def build_runtime() -> CompanionRuntime:
         service
     )
 
+    # Personality
+    profile = PersonalityProfile(
+        name="Companion",
+        style="warm",
+        traits=[
+            "patient",
+            "friendly",
+        ],
+    )
+
+    personality_service = PersonalityService(
+        profile
+    )
+
+    personality = PersonalityProvider(
+        personality_service
+    )
+
     # Output
     output = DummyOutput()
 
     # Conversation core
     orchestrator = ConversationOrchestrator(
         memory=memory,
+        personality=personality,
         llm=llm,
         output=output,
     )

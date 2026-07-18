@@ -1,5 +1,7 @@
 from dataclasses import dataclass, field
 
+from app.modules.personality.profile import PersonalityProfile
+
 
 @dataclass
 class ConversationContext:
@@ -14,6 +16,12 @@ class ConversationContext:
 
     message: str
 
-    memories: list[str] = field(default_factory=list)
+    memories: list[str] = field(
+        default_factory=list
+    )
 
-    metadata: dict[str, str] = field(default_factory=dict)
+    personality: PersonalityProfile | None = None
+
+    metadata: dict[str, str] = field(
+        default_factory=dict
+    )
