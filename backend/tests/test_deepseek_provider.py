@@ -1,8 +1,31 @@
 import pytest
 
 from app.core.config.settings import Settings
-from app.infrastructure.http.client import HTTPClient
 from app.plugins.llm.deepseek import DeepSeekLLM
+
+
+class FakeHTTPClient:
+    """
+    Fake HTTP client for testing.
+    """
+
+    async def post(
+        self,
+        url: str,
+        *,
+        headers=None,
+        json=None,
+        timeout=30,
+    ):
+        return {
+            "choices": [
+                {
+                    "message": {
+                        "content": "hello from deepseek"
+                    }
+                }
+            ]
+        }
 
 
 @pytest.mark.anyio
@@ -12,7 +35,7 @@ async def test_deepseek_provider():
         deepseek_api_key="test-key"
     )
 
-    client = HTTPClient()
+    client = FakeHTTPClient()
 
     llm = DeepSeekLLM(
         settings,
@@ -23,4 +46,4 @@ async def test_deepseek_provider():
         "hello"
     )
 
-    assert result == "deepseek response"
+    assert result == "hello from deepseek"

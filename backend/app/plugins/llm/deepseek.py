@@ -1,14 +1,15 @@
 from app.core.contracts.llm import LLMProvider
 from app.core.config.settings import Settings
 from app.infrastructure.http.client import HTTPClient
+from app.plugins.llm.models import LLMResponse
 
 
 class DeepSeekLLM(LLMProvider):
     """
     DeepSeek LLM provider.
 
-    Responsible for communicating with
-    DeepSeek model service.
+    Responsible for calling DeepSeek API
+    through HTTPClient.
     """
 
     def __init__(
@@ -25,9 +26,44 @@ class DeepSeekLLM(LLMProvider):
     ) -> str:
         """
         Generate response from DeepSeek.
-
-        API request implementation
-        will be added later.
         """
 
-        return "deepseek response"
+        url = (
+            f"{self.settings.deepseek_base_url}"
+            "/chat/completions"
+        )
+
+        headers = {
+            "Authorization": (
+                f"Bearer "
+                f"{self.settings.deepseek_api_key}"
+            ),
+            "Content-Type": "application/json",
+        }
+
+        payload = {
+            "model": self.settings.deepseek_model,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": prompt,
+                }
+            ],
+        }
+
+        response = await self.client.post(
+            url,
+            headers=headers,
+            json=payload,
+            timeout=self.settings.timeout,
+        )
+
+        result = LLMResponse(
+            content=(
+                response["choices"][0]
+                ["message"]
+                ["content"]
+            )
+        )
+
+        return result.content
