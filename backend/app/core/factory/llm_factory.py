@@ -12,13 +12,14 @@ class LLMFactory:
 
     @staticmethod
     def create(
-        provider: str,
         settings: Settings,
         client: HTTPClient,
     ) -> LLMProvider:
         """
-        Create LLM provider instance.
+        Create LLM provider based on configuration.
         """
+
+        provider = settings.llm_provider
 
         if provider == "deepseek":
             return DeepSeekLLM(

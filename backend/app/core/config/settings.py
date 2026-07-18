@@ -8,11 +8,17 @@ class Settings:
     Application configuration.
     """
 
+    # LLM provider selection
+    llm_provider: str = "mock"
+
+    # DeepSeek configuration
     deepseek_api_key: str = ""
     deepseek_base_url: str = (
         "https://api.deepseek.com"
     )
     deepseek_model: str = "deepseek-chat"
+
+    # HTTP configuration
     timeout: int = 30
 
 
@@ -22,6 +28,10 @@ def get_settings() -> Settings:
     """
 
     return Settings(
+        llm_provider=os.getenv(
+            "LLM_PROVIDER",
+            "mock",
+        ),
         deepseek_api_key=os.getenv(
             "DEEPSEEK_API_KEY",
             "",

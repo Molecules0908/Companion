@@ -7,17 +7,16 @@ from app.plugins.llm.deepseek import DeepSeekLLM
 from app.plugins.llm.mock import MockLLM
 
 
-@pytest.mark.anyio
-async def test_create_deepseek_provider():
+def test_create_deepseek_provider():
 
     settings = Settings(
-        deepseek_api_key="test-key"
+        llm_provider="deepseek",
+        deepseek_api_key="test-key",
     )
 
     client = HTTPClient()
 
     llm = LLMFactory.create(
-        "deepseek",
         settings,
         client,
     )
@@ -28,15 +27,15 @@ async def test_create_deepseek_provider():
     )
 
 
-@pytest.mark.anyio
-async def test_create_mock_provider():
+def test_create_mock_provider():
 
-    settings = Settings()
+    settings = Settings(
+        llm_provider="mock",
+    )
 
     client = HTTPClient()
 
     llm = LLMFactory.create(
-        "mock",
         settings,
         client,
     )
@@ -49,7 +48,9 @@ async def test_create_mock_provider():
 
 def test_create_unknown_provider():
 
-    settings = Settings()
+    settings = Settings(
+        llm_provider="unknown",
+    )
 
     client = HTTPClient()
 
@@ -57,7 +58,6 @@ def test_create_unknown_provider():
         ValueError
     ):
         LLMFactory.create(
-            "unknown",
             settings,
             client,
         )
