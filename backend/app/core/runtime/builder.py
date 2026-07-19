@@ -9,7 +9,7 @@ from app.modules.memory.store import MemoryStore
 from app.modules.memory.service import MemoryService
 from app.modules.memory.provider import InMemoryMemoryProvider
 
-from app.modules.personality.profile import PersonalityProfile
+from app.modules.personality.loader import PersonalityLoader
 from app.modules.personality.service import PersonalityService
 from app.modules.personality.provider import PersonalityProvider
 
@@ -48,23 +48,20 @@ def build_runtime() -> CompanionRuntime:
     # Memory
     store = MemoryStore()
 
-    service = MemoryService(
+    memory_service = MemoryService(
         store
     )
 
     memory = InMemoryMemoryProvider(
-        service
+        memory_service
     )
 
     # Personality
-    profile = PersonalityProfile(
-        name="Companion",
-        style="warm",
-        traits=[
-            "patient",
-            "friendly",
-        ],
+    personality_loader = PersonalityLoader(
+        "app/core/config/personality.json"
     )
+
+    profile = personality_loader.load()
 
     personality_service = PersonalityService(
         profile
