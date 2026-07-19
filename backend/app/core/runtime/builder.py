@@ -13,6 +13,10 @@ from app.modules.personality.loader import PersonalityLoader
 from app.modules.personality.service import PersonalityService
 from app.modules.personality.provider import PersonalityProvider
 
+from app.modules.emotion.state import EmotionState
+from app.modules.emotion.service import EmotionService
+from app.modules.emotion.provider import EmotionProvider
+
 
 class DummyOutput:
     """
@@ -71,6 +75,20 @@ def build_runtime() -> CompanionRuntime:
         personality_service
     )
 
+    # Emotion
+    emotion_state = EmotionState(
+        current="neutral",
+        intensity=0.0,
+    )
+
+    emotion_service = EmotionService(
+        emotion_state
+    )
+
+    emotion = EmotionProvider(
+        emotion_service
+    )
+
     # Output
     output = DummyOutput()
 
@@ -78,6 +96,7 @@ def build_runtime() -> CompanionRuntime:
     orchestrator = ConversationOrchestrator(
         memory=memory,
         personality=personality,
+        emotion=emotion,
         llm=llm,
         output=output,
     )
