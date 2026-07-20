@@ -1,4 +1,5 @@
 from app.core.config.settings import get_settings
+from app.core.events import InMemoryEventBus
 from app.core.factory.llm_factory import LLMFactory
 from app.core.orchestrator.orchestrator import ConversationOrchestrator
 from app.core.runtime.runtime import CompanionRuntime
@@ -42,6 +43,9 @@ def build_runtime() -> CompanionRuntime:
 
     # Infrastructure
     http_client = HTTPClient()
+
+    # Events
+    event_bus = InMemoryEventBus()
 
     # LLM
     llm = LLMFactory.create(
@@ -103,5 +107,6 @@ def build_runtime() -> CompanionRuntime:
 
     # Runtime
     return CompanionRuntime(
-        orchestrator
+        orchestrator=orchestrator,
+        event_bus=event_bus,
     )
