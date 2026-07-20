@@ -1,5 +1,7 @@
 from fastapi import FastAPI
 
+from app.api.router import api_router
+
 
 app = FastAPI(
     title="Companion Backend",
@@ -9,6 +11,6 @@ app = FastAPI(
 )
 
 
-@app.get("/health")
-async def health() -> dict[str, str]:
-    return {"status": "ok"}
+app.include_router(
+    api_router
+)
