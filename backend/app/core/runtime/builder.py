@@ -3,6 +3,10 @@ from app.core.events import InMemoryEventBus
 from app.core.factory.llm_factory import LLMFactory
 from app.core.orchestrator.orchestrator import ConversationOrchestrator
 from app.core.runtime.runtime import CompanionRuntime
+from app.core.contracts.tool import ToolProvider
+from app.core.tools.executor import ToolExecutor
+from app.core.tools.provider import ExecutorToolProvider
+from app.core.tools.registry import ToolRegistry
 
 from app.infrastructure.http.client import HTTPClient
 
@@ -31,6 +35,15 @@ class DummyOutput:
         message: str,
     ) -> None:
         pass
+
+
+def build_tool_provider() -> ToolProvider:
+    """Build an independently usable tool provider."""
+
+    registry = ToolRegistry()
+    executor = ToolExecutor(registry)
+
+    return ExecutorToolProvider(executor)
 
 
 def build_runtime() -> CompanionRuntime:
