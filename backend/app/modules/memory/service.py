@@ -1,3 +1,4 @@
+from app.modules.memory.record import MemoryRecord
 from app.modules.memory.store import MemoryStore
 
 
@@ -17,18 +18,24 @@ class MemoryService:
 
     def remember(
         self,
-        content: str,
+        record: MemoryRecord,
     ) -> None:
         """
         Store a memory.
         """
-        self.store.save(content)
+        self.store.save(record)
 
     def recall(
         self,
-        keyword: str,
-    ) -> list[str]:
+        user_id: str,
+        query: str,
+        limit: int = 5,
+    ) -> list[MemoryRecord]:
         """
         Retrieve related memories.
         """
-        return self.store.search(keyword)
+        return self.store.search(
+            user_id=user_id,
+            query=query,
+            limit=limit,
+        )

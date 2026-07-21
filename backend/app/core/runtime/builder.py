@@ -1,14 +1,20 @@
 from app.core.config.settings import get_settings
-from app.core.events import InMemoryEventBus
+from app.core.events import (
+    ConversationTurnCompleted,
+    InMemoryEventBus,
+)
 from app.core.factory.llm_factory import LLMFactory
 from app.core.orchestrator.orchestrator import ConversationOrchestrator
 from app.core.runtime.runtime import CompanionRuntime
 
 from app.infrastructure.http.client import HTTPClient
 
-from app.modules.memory.store import MemoryStore
+from app.modules.memory.handler import (
+    ConversationTurnCompletedHandler,
+)
 from app.modules.memory.service import MemoryService
 from app.modules.memory.provider import InMemoryMemoryProvider
+from app.modules.memory.sqlite_store import SQLiteMemoryStore
 
 from app.modules.personality.loader import PersonalityLoader
 from app.modules.personality.service import PersonalityService
@@ -54,7 +60,9 @@ def build_runtime() -> CompanionRuntime:
     )
 
     # Memory
-    store = MemoryStore()
+    store = SQLiteMemoryStore(
+        settings.memory_database_path
+    )
 
     memory_service = MemoryService(
         store
@@ -62,6 +70,15 @@ def build_runtime() -> CompanionRuntime:
 
     memory = InMemoryMemoryProvider(
         memory_service
+    )
+
+    memory_handler = ConversationTurnCompletedHandler(
+        memory_service
+    )
+
+    event_bus.subscribe(
+        ConversationTurnCompleted,
+        memory_handler,
     )
 
     # Personality

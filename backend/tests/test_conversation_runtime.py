@@ -6,6 +6,7 @@ from app.core.orchestrator.orchestrator import ConversationOrchestrator
 from app.modules.memory.store import MemoryStore
 from app.modules.memory.service import MemoryService
 from app.modules.memory.provider import InMemoryMemoryProvider
+from app.modules.memory.record import MemoryRecord
 
 from app.plugins.llm.mock import MockLLM
 
@@ -32,7 +33,11 @@ async def test_full_conversation_runtime():
 
     # 添加用户历史记忆
     service.remember(
-        "User likes AI"
+        MemoryRecord(
+            user_id="001",
+            content="User likes AI",
+            source="manual",
+        )
     )
 
     # Memory Provider

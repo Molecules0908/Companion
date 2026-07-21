@@ -22,8 +22,16 @@ class InMemoryMemoryProvider(MemoryProvider):
         """
         Retrieve memories for orchestrator.
 
-        Current v0.1 implementation does not
-        separate users yet.
+        Results are isolated by user and converted
+        to the core contract's string representation.
         """
 
-        return self.service.recall(query)
+        records = self.service.recall(
+            user_id=user_id,
+            query=query,
+        )
+
+        return [
+            record.content
+            for record in records
+        ]

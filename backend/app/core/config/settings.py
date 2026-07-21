@@ -26,6 +26,9 @@ class Settings:
     # HTTP configuration
     timeout: int = 30
 
+    # Memory configuration
+    memory_database_path: str = "data/memory.db"
+
 
 def get_settings() -> Settings:
     """
@@ -54,5 +57,9 @@ def get_settings() -> Settings:
                 "LLM_TIMEOUT",
                 "30",
             )
+        ),
+        memory_database_path=os.getenv(
+            "MEMORY_DATABASE_PATH",
+            "data/memory.db",
         ),
     )

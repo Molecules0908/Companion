@@ -1,32 +1,51 @@
+from app.modules.memory.record import MemoryRecord
+
+
 class MemoryStore:
     """
     Simple in-memory storage.
 
-    This is only a v0.1 implementation.
-    It can be replaced by database/vector storage later.
+    This implementation keeps records in process memory.
+    It can be replaced by persistent storage later.
     """
 
     def __init__(self):
-        self.items: list[str] = []
+        self.items: list[MemoryRecord] = []
 
-    def save(self, memory: str) -> None:
+    def save(
+        self,
+        record: MemoryRecord,
+    ) -> None:
         """
         Save a memory item.
         """
-        self.items.append(memory)
+        self.items.append(record)
 
-    def search(self, keyword: str) -> list[str]:
+    def search(
+        self,
+        user_id: str,
+        query: str,
+        limit: int,
+    ) -> list[MemoryRecord]:
         """
-        Search memories by keyword.
+        Search one user's memories by keyword.
         """
         return [
-            item
-            for item in self.items
-            if keyword.lower() in item.lower()
-        ]
+            record
+            for record in self.items
+            if record.user_id == user_id
+            and query.lower() in record.content.lower()
+        ][:max(limit, 0)]
 
-    def clear(self) -> None:
+    def clear(
+        self,
+        user_id: str,
+    ) -> None:
         """
-        Remove all memories.
+        Remove all memories for one user.
         """
-        self.items.clear()
+        self.items = [
+            record
+            for record in self.items
+            if record.user_id != user_id
+        ]
