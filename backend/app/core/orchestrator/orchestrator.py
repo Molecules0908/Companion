@@ -17,7 +17,9 @@ from app.core.tools.definition import ToolDefinition
 
 from app.modules.personality.provider import PersonalityProvider
 from app.modules.emotion.provider import EmotionProvider
+from app.modules.planning.bridge import PlanTaskBridge
 from app.modules.task.service import TaskService
+from app.core.task.step import TaskStep
 
 
 class ConversationOrchestrator:
@@ -40,6 +42,7 @@ class ConversationOrchestrator:
         ) = None,
         task_service: TaskService | None = None,
         planner: Planner | None = None,
+        plan_task_bridge: PlanTaskBridge | None = None,
     ):
         self.memory = memory
         self.llm = llm
@@ -49,6 +52,7 @@ class ConversationOrchestrator:
         self.tool_definitions = tool_definitions
         self.task_service = task_service
         self.planner = planner
+        self.plan_task_bridge = plan_task_bridge
 
     def plan(self, goal: str) -> PlanningDecision:
         """Produce a plan through the configured Planner."""
@@ -56,6 +60,23 @@ class ConversationOrchestrator:
         if self.planner is None:
             raise RuntimeError("Planner is not configured")
         return self.planner.plan(goal)
+
+    def create_plan_steps(
+        self,
+        task_id: str,
+        goal: str,
+    ) -> list[TaskStep]:
+        """Plan a goal and persist its explicit task steps."""
+
+        decision = self.plan(goal)
+        if self.plan_task_bridge is None:
+            raise RuntimeError(
+                "PlanTaskBridge is not configured"
+            )
+        return self.plan_task_bridge.create_steps_from_plan(
+            task_id,
+            decision,
+        )
 
     async def handle(
         self,

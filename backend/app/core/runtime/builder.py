@@ -16,6 +16,7 @@ from app.infrastructure.http.client import HTTPClient
 from app.modules.memory.store import MemoryStore
 from app.modules.memory.service import MemoryService
 from app.modules.memory.provider import InMemoryMemoryProvider
+from app.modules.planning.bridge import PlanTaskBridge
 
 from app.modules.personality.loader import PersonalityLoader
 from app.modules.personality.service import PersonalityService
@@ -127,6 +128,7 @@ def build_runtime() -> CompanionRuntime:
         settings.task_database_path
     )
     task_service = TaskService(task_store)
+    plan_task_bridge = PlanTaskBridge(task_service)
 
     # Tools
     tool_registry = ToolRegistry()
@@ -162,6 +164,7 @@ def build_runtime() -> CompanionRuntime:
         tool_definitions=tool_registry.list_definitions,
         task_service=task_service,
         planner=planner,
+        plan_task_bridge=plan_task_bridge,
     )
 
     # Agent
