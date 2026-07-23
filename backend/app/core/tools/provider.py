@@ -1,5 +1,8 @@
 from app.core.contracts.tool import ToolProvider
 from app.core.tools.executor import ToolExecutor
+from app.core.tools.execution_context import (
+    get_tool_execution_context,
+)
 
 
 class ExecutorToolProvider(ToolProvider):
@@ -16,8 +19,15 @@ class ExecutorToolProvider(ToolProvider):
         tool_name: str,
         arguments: dict[str, object],
     ) -> object:
+        context = get_tool_execution_context()
+        if context is not None:
+            arguments = {
+                **arguments,
+                "user_id": context.user_id,
+                "_tool_execution_context": context,
+            }
+
         return await self.executor.execute(
             tool_name,
             arguments,
         )
-

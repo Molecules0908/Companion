@@ -1,5 +1,10 @@
 from app.core.agent.loop import AgentLoop
 from app.core.agent.state import AgentState
+from app.core.tools.execution_context import (
+    ToolExecutionContext,
+    bind_tool_execution_context,
+    reset_tool_execution_context,
+)
 
 
 class AgentController:
@@ -24,7 +29,17 @@ class AgentController:
             conversation_id=conversation_id,
         )
 
-        await self.agent_loop.run(state)
+        context_token = bind_tool_execution_context(
+            ToolExecutionContext(
+                user_id=state.user_id,
+            )
+        )
+        try:
+            await self.agent_loop.run(state)
+        finally:
+            reset_tool_execution_context(
+                context_token
+            )
 
         if state.final_response is None:
             raise RuntimeError(

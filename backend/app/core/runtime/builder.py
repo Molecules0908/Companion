@@ -24,6 +24,11 @@ from app.modules.emotion.state import EmotionState
 from app.modules.emotion.service import EmotionService
 from app.modules.emotion.provider import EmotionProvider
 from app.plugins.tools.calculator import CalculatorTool
+from app.plugins.tools.task import (
+    CreateTaskTool,
+    ListTasksTool,
+    UpdateTaskStatusTool,
+)
 from app.modules.task.service import TaskService
 from app.modules.task.sqlite_store import SQLiteTaskStore
 
@@ -114,17 +119,26 @@ def build_runtime() -> CompanionRuntime:
     # Output
     output = DummyOutput()
 
-    # Tools
-    tool_registry = ToolRegistry()
-    tool_registry.register(CalculatorTool())
-    tool_executor = ToolExecutor(tool_registry)
-    tool_provider = ExecutorToolProvider(tool_executor)
-
     # Tasks
     task_store = SQLiteTaskStore(
         settings.task_database_path
     )
     task_service = TaskService(task_store)
+
+    # Tools
+    tool_registry = ToolRegistry()
+    tool_registry.register(CalculatorTool())
+    tool_registry.register(
+        CreateTaskTool(task_service)
+    )
+    tool_registry.register(
+        ListTasksTool(task_service)
+    )
+    tool_registry.register(
+        UpdateTaskStatusTool(task_service)
+    )
+    tool_executor = ToolExecutor(tool_registry)
+    tool_provider = ExecutorToolProvider(tool_executor)
 
     # Conversation core
     orchestrator = ConversationOrchestrator(

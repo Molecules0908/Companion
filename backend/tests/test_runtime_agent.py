@@ -13,6 +13,11 @@ from app.core.runtime.builder import build_runtime
 from app.core.runtime.runtime import CompanionRuntime
 from app.core.tools.provider import ExecutorToolProvider
 from app.plugins.tools.calculator import CalculatorTool
+from app.plugins.tools.task import (
+    CreateTaskTool,
+    ListTasksTool,
+    UpdateTaskStatusTool,
+)
 from app.modules.task.service import TaskService
 
 
@@ -214,7 +219,24 @@ def test_builder_wires_agent_controller_with_shared_orchestrator(
     assert [
         definition.name
         for definition in definition_source()
-    ] == ["calculator"]
+    ] == [
+        "calculator",
+        "create_task",
+        "list_tasks",
+        "update_task_status",
+    ]
+    assert isinstance(
+        registry.get("create_task"),
+        CreateTaskTool,
+    )
+    assert isinstance(
+        registry.get("list_tasks"),
+        ListTasksTool,
+    )
+    assert isinstance(
+        registry.get("update_task_status"),
+        UpdateTaskStatusTool,
+    )
     assert isinstance(
         runtime.orchestrator.task_service,
         TaskService,
