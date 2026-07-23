@@ -7,6 +7,8 @@ from typing import Any
 
 from app.core.task.models import Task
 from app.core.task.state import TaskStatus
+from app.core.task.execution import TaskExecution
+from app.core.task.execution_state import TaskExecutionStatus
 from app.core.task.step import TaskStep
 from app.core.task.step_state import TaskStepStatus
 
@@ -208,6 +210,121 @@ class SQLiteTaskStore:
                 (task_id,),
             )
 
+    def save_execution(
+        self,
+        execution: TaskExecution,
+    ) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO task_executions (
+                    execution_id,
+                    step_id,
+                    status,
+                    result,
+                    error,
+                    created_at,
+                    finished_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                self._execution_values(execution),
+            )
+
+    def get_execution(
+        self,
+        execution_id: str,
+    ) -> TaskExecution | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                """
+                SELECT
+                    execution_id,
+                    step_id,
+                    status,
+                    result,
+                    error,
+                    created_at,
+                    finished_at
+                FROM task_executions
+                WHERE execution_id = ?
+                """,
+                (execution_id,),
+            ).fetchone()
+
+        return (
+            self._row_to_execution(row)
+            if row is not None
+            else None
+        )
+
+    def list_executions(
+        self,
+        step_id: str,
+    ) -> list[TaskExecution]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT
+                    execution_id,
+                    step_id,
+                    status,
+                    result,
+                    error,
+                    created_at,
+                    finished_at
+                FROM task_executions
+                WHERE step_id = ?
+                ORDER BY created_at ASC
+                """,
+                (step_id,),
+            ).fetchall()
+
+        return [
+            self._row_to_execution(row)
+            for row in rows
+        ]
+
+    def update_execution(
+        self,
+        execution: TaskExecution,
+    ) -> None:
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE task_executions
+                SET
+                    step_id = ?,
+                    status = ?,
+                    result = ?,
+                    error = ?,
+                    finished_at = ?
+                WHERE execution_id = ?
+                """,
+                (
+                    execution.step_id,
+                    execution.status.value,
+                    execution.result,
+                    execution.error,
+                    self._serialize_optional_datetime(
+                        execution.finished_at
+                    ),
+                    execution.execution_id,
+                ),
+            )
+            if cursor.rowcount == 0:
+                raise KeyError(execution.execution_id)
+
+    def delete_executions(self, step_id: str) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                DELETE FROM task_executions
+                WHERE step_id = ?
+                """,
+                (step_id,),
+            )
+
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
         connection = sqlite3.connect(self.database_path)
@@ -246,6 +363,19 @@ class SQLiteTaskStore:
                 )
                 """
             )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS task_executions (
+                    execution_id TEXT PRIMARY KEY,
+                    step_id TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    result TEXT,
+                    error TEXT,
+                    created_at TEXT NOT NULL,
+                    finished_at TEXT
+                )
+                """
+            )
 
     @classmethod
     def _task_values(cls, task: Task) -> tuple[str, ...]:
@@ -274,9 +404,35 @@ class SQLiteTaskStore:
             cls._serialize_datetime(step.updated_at),
         )
 
+    @classmethod
+    def _execution_values(
+        cls,
+        execution: TaskExecution,
+    ) -> tuple[str | None, ...]:
+        return (
+            execution.execution_id,
+            execution.step_id,
+            execution.status.value,
+            execution.result,
+            execution.error,
+            cls._serialize_datetime(execution.created_at),
+            cls._serialize_optional_datetime(
+                execution.finished_at
+            ),
+        )
+
     @staticmethod
     def _serialize_datetime(value: datetime) -> str:
         return value.astimezone(UTC).isoformat()
+
+    @classmethod
+    def _serialize_optional_datetime(
+        cls,
+        value: datetime | None,
+    ) -> str | None:
+        if value is None:
+            return None
+        return cls._serialize_datetime(value)
 
     @staticmethod
     def _row_to_task(row: sqlite3.Row) -> Task:
@@ -310,4 +466,28 @@ class SQLiteTaskStore:
             updated_at=datetime.fromisoformat(
                 values["updated_at"]
             ).astimezone(UTC),
+        )
+
+    @staticmethod
+    def _row_to_execution(
+        row: sqlite3.Row,
+    ) -> TaskExecution:
+        values: dict[str, Any] = dict(row)
+        finished_at = values["finished_at"]
+        return TaskExecution(
+            execution_id=values["execution_id"],
+            step_id=values["step_id"],
+            status=TaskExecutionStatus(values["status"]),
+            result=values["result"],
+            error=values["error"],
+            created_at=datetime.fromisoformat(
+                values["created_at"]
+            ).astimezone(UTC),
+            finished_at=(
+                datetime.fromisoformat(
+                    finished_at
+                ).astimezone(UTC)
+                if finished_at is not None
+                else None
+            ),
         )
