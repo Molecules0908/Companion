@@ -26,6 +26,9 @@ class Settings:
     # HTTP configuration
     timeout: int = 30
 
+    # Task persistence
+    task_database_path: str = "data/task.db"
+
 
 def get_settings() -> Settings:
     """
@@ -54,5 +57,9 @@ def get_settings() -> Settings:
                 "LLM_TIMEOUT",
                 "30",
             )
+        ),
+        task_database_path=os.getenv(
+            "TASK_DATABASE_PATH",
+            "data/task.db",
         ),
     )

@@ -1,4 +1,6 @@
 from app.core.config.settings import get_settings
+from app.core.agent.controller import AgentController
+from app.core.agent.loop import AgentLoop
 from app.core.events import InMemoryEventBus
 from app.core.factory.llm_factory import LLMFactory
 from app.core.orchestrator.orchestrator import ConversationOrchestrator
@@ -21,6 +23,9 @@ from app.modules.personality.provider import PersonalityProvider
 from app.modules.emotion.state import EmotionState
 from app.modules.emotion.service import EmotionService
 from app.modules.emotion.provider import EmotionProvider
+from app.plugins.tools.calculator import CalculatorTool
+from app.modules.task.service import TaskService
+from app.modules.task.sqlite_store import SQLiteTaskStore
 
 
 class DummyOutput:
@@ -109,6 +114,18 @@ def build_runtime() -> CompanionRuntime:
     # Output
     output = DummyOutput()
 
+    # Tools
+    tool_registry = ToolRegistry()
+    tool_registry.register(CalculatorTool())
+    tool_executor = ToolExecutor(tool_registry)
+    tool_provider = ExecutorToolProvider(tool_executor)
+
+    # Tasks
+    task_store = SQLiteTaskStore(
+        settings.task_database_path
+    )
+    task_service = TaskService(task_store)
+
     # Conversation core
     orchestrator = ConversationOrchestrator(
         memory=memory,
@@ -116,10 +133,23 @@ def build_runtime() -> CompanionRuntime:
         emotion=emotion,
         llm=llm,
         output=output,
+        tool_definitions=tool_registry.list_definitions,
+        task_service=task_service,
+    )
+
+    # Agent
+    agent_loop = AgentLoop(
+        orchestrator=orchestrator,
+        tool_provider=tool_provider,
+    )
+
+    agent_controller = AgentController(
+        agent_loop
     )
 
     # Runtime
     return CompanionRuntime(
         orchestrator=orchestrator,
         event_bus=event_bus,
+        agent_controller=agent_controller,
     )

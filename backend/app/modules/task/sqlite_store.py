@@ -1,0 +1,171 @@
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from app.core.task.models import Task
+from app.core.task.state import TaskStatus
+
+
+class SQLiteTaskStore:
+    """SQLite persistence for immutable Task snapshots."""
+
+    def __init__(self, database_path: str | Path) -> None:
+        self.database_path = Path(database_path)
+        self.database_path.parent.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+        self._create_schema()
+
+    def save(self, task: Task) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO tasks (
+                    task_id,
+                    user_id,
+                    title,
+                    description,
+                    status,
+                    created_at,
+                    updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                self._task_values(task),
+            )
+
+    def get(self, task_id: str) -> Task | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                """
+                SELECT
+                    task_id,
+                    user_id,
+                    title,
+                    description,
+                    status,
+                    created_at,
+                    updated_at
+                FROM tasks
+                WHERE task_id = ?
+                """,
+                (task_id,),
+            ).fetchone()
+
+        return self._row_to_task(row) if row is not None else None
+
+    def list_by_user(self, user_id: str) -> list[Task]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT
+                    task_id,
+                    user_id,
+                    title,
+                    description,
+                    status,
+                    created_at,
+                    updated_at
+                FROM tasks
+                WHERE user_id = ?
+                ORDER BY created_at DESC
+                """,
+                (user_id,),
+            ).fetchall()
+
+        return [self._row_to_task(row) for row in rows]
+
+    def update(self, task: Task) -> None:
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE tasks
+                SET
+                    user_id = ?,
+                    title = ?,
+                    description = ?,
+                    status = ?,
+                    updated_at = ?
+                WHERE task_id = ?
+                """,
+                (
+                    task.user_id,
+                    task.title,
+                    task.description,
+                    task.status.value,
+                    self._serialize_datetime(task.updated_at),
+                    task.task_id,
+                ),
+            )
+            if cursor.rowcount == 0:
+                raise KeyError(task.task_id)
+
+    def delete(self, task_id: str) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                "DELETE FROM tasks WHERE task_id = ?",
+                (task_id,),
+            )
+
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        connection = sqlite3.connect(self.database_path)
+        connection.row_factory = sqlite3.Row
+        try:
+            with connection:
+                yield connection
+        finally:
+            connection.close()
+
+    def _create_schema(self) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS tasks (
+                    task_id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+                """
+            )
+
+    @classmethod
+    def _task_values(cls, task: Task) -> tuple[str, ...]:
+        return (
+            task.task_id,
+            task.user_id,
+            task.title,
+            task.description,
+            task.status.value,
+            cls._serialize_datetime(task.created_at),
+            cls._serialize_datetime(task.updated_at),
+        )
+
+    @staticmethod
+    def _serialize_datetime(value: datetime) -> str:
+        return value.astimezone(UTC).isoformat()
+
+    @staticmethod
+    def _row_to_task(row: sqlite3.Row) -> Task:
+        values: dict[str, Any] = dict(row)
+        return Task(
+            task_id=values["task_id"],
+            user_id=values["user_id"],
+            title=values["title"],
+            description=values["description"],
+            status=TaskStatus(values["status"]),
+            created_at=datetime.fromisoformat(
+                values["created_at"]
+            ).astimezone(UTC),
+            updated_at=datetime.fromisoformat(
+                values["updated_at"]
+            ).astimezone(UTC),
+        )

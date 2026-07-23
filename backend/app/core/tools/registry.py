@@ -1,3 +1,4 @@
+from app.core.tools.definition import ToolDefinition
 from app.core.tools.tool import Tool
 
 
@@ -30,3 +31,13 @@ class ToolRegistry:
             raise KeyError(
                 f"Tool not found: {name}"
             ) from None
+
+    def list_definitions(
+        self,
+    ) -> list[ToolDefinition]:
+        """Return a name-sorted snapshot of tool definitions."""
+
+        return [
+            self._tools[name].definition
+            for name in sorted(self._tools)
+        ]

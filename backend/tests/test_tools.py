@@ -5,6 +5,7 @@ from app.core.tools import (
     ToolExecutor,
     ToolRegistry,
 )
+from app.core.tools.definition import ToolDefinition
 
 
 class EchoTool(Tool):
@@ -25,6 +26,38 @@ class EchoTool(Tool):
     ) -> object:
         self.calls.append(arguments)
         return arguments["value"]
+
+
+class DefinedTool(Tool):
+    def __init__(
+        self,
+        name: str,
+        description: str,
+        parameters: dict[str, object] | None = None,
+    ) -> None:
+        self._name = name
+        self._description = description
+        self._parameters = parameters
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def description(self) -> str:
+        return self._description
+
+    @property
+    def parameters(self) -> dict[str, object]:
+        if self._parameters is None:
+            return super().parameters
+        return self._parameters
+
+    async def execute(
+        self,
+        **arguments: object,
+    ) -> object:
+        return arguments
 
 
 def test_tool_is_abstract():
@@ -63,6 +96,87 @@ def test_registry_raises_for_unknown_tool():
     assert exc_info.value.args == (
         "Tool not found: missing",
     )
+
+
+def test_registry_lists_no_definitions_when_empty():
+    registry = ToolRegistry()
+
+    assert registry.list_definitions() == []
+
+
+def test_registry_lists_registered_tool_definition():
+    parameters: dict[str, object] = {
+        "type": "object",
+        "properties": {
+            "query": {"type": "string"},
+        },
+    }
+    registry = ToolRegistry()
+    registry.register(
+        DefinedTool(
+            "search",
+            "Search for information.",
+            parameters,
+        )
+    )
+
+    definitions = registry.list_definitions()
+
+    assert definitions == [
+        ToolDefinition(
+            name="search",
+            description="Search for information.",
+            parameters=parameters,
+        )
+    ]
+    assert isinstance(definitions[0], ToolDefinition)
+    assert not isinstance(definitions[0], Tool)
+
+
+def test_registry_lists_definitions_sorted_by_name():
+    registry = ToolRegistry()
+    registry.register(DefinedTool("weather", "Weather."))
+    registry.register(
+        DefinedTool("calculator", "Calculate.")
+    )
+    registry.register(DefinedTool("search", "Search."))
+
+    definitions = registry.list_definitions()
+
+    assert [definition.name for definition in definitions] == [
+        "calculator",
+        "search",
+        "weather",
+    ]
+
+
+def test_definition_list_changes_do_not_affect_registry():
+    registry = ToolRegistry()
+    tool = DefinedTool("search", "Search.")
+    registry.register(tool)
+    definitions = registry.list_definitions()
+
+    definitions.clear()
+
+    assert registry.get("search") is tool
+    assert [
+        definition.name
+        for definition in registry.list_definitions()
+    ] == ["search"]
+
+
+def test_registry_returns_independent_definition_lists():
+    registry = ToolRegistry()
+    registry.register(DefinedTool("search", "Search."))
+
+    first = registry.list_definitions()
+    second = registry.list_definitions()
+    first.clear()
+
+    assert first is not second
+    assert [definition.name for definition in second] == [
+        "search"
+    ]
 
 
 @pytest.mark.anyio
