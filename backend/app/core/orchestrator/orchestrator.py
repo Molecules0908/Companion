@@ -11,6 +11,8 @@ from app.core.contracts.output import OutputAdapter
 from app.core.orchestrator.decision_parser import (
     parse_agent_decision,
 )
+from app.core.planning.models import PlanningDecision
+from app.core.planning.planner import Planner
 from app.core.tools.definition import ToolDefinition
 
 from app.modules.personality.provider import PersonalityProvider
@@ -37,6 +39,7 @@ class ConversationOrchestrator:
             Callable[[], list[ToolDefinition]] | None
         ) = None,
         task_service: TaskService | None = None,
+        planner: Planner | None = None,
     ):
         self.memory = memory
         self.llm = llm
@@ -45,6 +48,14 @@ class ConversationOrchestrator:
         self.emotion = emotion
         self.tool_definitions = tool_definitions
         self.task_service = task_service
+        self.planner = planner
+
+    def plan(self, goal: str) -> PlanningDecision:
+        """Produce a plan through the configured Planner."""
+
+        if self.planner is None:
+            raise RuntimeError("Planner is not configured")
+        return self.planner.plan(goal)
 
     async def handle(
         self,

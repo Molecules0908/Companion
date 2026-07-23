@@ -4,6 +4,7 @@ from app.core.agent.loop import AgentLoop
 from app.core.events import InMemoryEventBus
 from app.core.factory.llm_factory import LLMFactory
 from app.core.orchestrator.orchestrator import ConversationOrchestrator
+from app.core.planning.simple import SimplePlanner
 from app.core.runtime.runtime import CompanionRuntime
 from app.core.contracts.tool import ToolProvider
 from app.core.tools.executor import ToolExecutor
@@ -148,6 +149,9 @@ def build_runtime() -> CompanionRuntime:
     tool_executor = ToolExecutor(tool_registry)
     tool_provider = ExecutorToolProvider(tool_executor)
 
+    # Planning
+    planner = SimplePlanner()
+
     # Conversation core
     orchestrator = ConversationOrchestrator(
         memory=memory,
@@ -157,6 +161,7 @@ def build_runtime() -> CompanionRuntime:
         output=output,
         tool_definitions=tool_registry.list_definitions,
         task_service=task_service,
+        planner=planner,
     )
 
     # Agent
