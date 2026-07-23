@@ -15,7 +15,9 @@ from app.core.tools.provider import ExecutorToolProvider
 from app.plugins.tools.calculator import CalculatorTool
 from app.plugins.tools.task import (
     CreateTaskTool,
+    CreateTaskStepTool,
     ListTasksTool,
+    ListTaskStepsTool,
     UpdateTaskStatusTool,
 )
 from app.modules.task.service import TaskService
@@ -222,6 +224,8 @@ def test_builder_wires_agent_controller_with_shared_orchestrator(
     ] == [
         "calculator",
         "create_task",
+        "create_task_step",
+        "list_task_steps",
         "list_tasks",
         "update_task_status",
     ]
@@ -236,6 +240,14 @@ def test_builder_wires_agent_controller_with_shared_orchestrator(
     assert isinstance(
         registry.get("update_task_status"),
         UpdateTaskStatusTool,
+    )
+    assert isinstance(
+        registry.get("create_task_step"),
+        CreateTaskStepTool,
+    )
+    assert isinstance(
+        registry.get("list_task_steps"),
+        ListTaskStepsTool,
     )
     assert isinstance(
         runtime.orchestrator.task_service,

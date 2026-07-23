@@ -7,6 +7,8 @@ from typing import Any
 
 from app.core.task.models import Task
 from app.core.task.state import TaskStatus
+from app.core.task.step import TaskStep
+from app.core.task.step_state import TaskStepStatus
 
 
 class SQLiteTaskStore:
@@ -111,6 +113,101 @@ class SQLiteTaskStore:
                 (task_id,),
             )
 
+    def save_step(self, step: TaskStep) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO task_steps (
+                    step_id,
+                    task_id,
+                    title,
+                    status,
+                    step_order,
+                    created_at,
+                    updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                self._step_values(step),
+            )
+
+    def get_step(self, step_id: str) -> TaskStep | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                """
+                SELECT
+                    step_id,
+                    task_id,
+                    title,
+                    status,
+                    step_order,
+                    created_at,
+                    updated_at
+                FROM task_steps
+                WHERE step_id = ?
+                """,
+                (step_id,),
+            ).fetchone()
+
+        return (
+            self._row_to_step(row)
+            if row is not None
+            else None
+        )
+
+    def get_steps(self, task_id: str) -> list[TaskStep]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT
+                    step_id,
+                    task_id,
+                    title,
+                    status,
+                    step_order,
+                    created_at,
+                    updated_at
+                FROM task_steps
+                WHERE task_id = ?
+                ORDER BY step_order ASC
+                """,
+                (task_id,),
+            ).fetchall()
+
+        return [self._row_to_step(row) for row in rows]
+
+    def update_step(self, step: TaskStep) -> None:
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE task_steps
+                SET
+                    task_id = ?,
+                    title = ?,
+                    status = ?,
+                    step_order = ?,
+                    updated_at = ?
+                WHERE step_id = ?
+                """,
+                (
+                    step.task_id,
+                    step.title,
+                    step.status.value,
+                    step.order,
+                    self._serialize_datetime(step.updated_at),
+                    step.step_id,
+                ),
+            )
+            if cursor.rowcount == 0:
+                raise KeyError(step.step_id)
+
+    def delete_steps(self, task_id: str) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                "DELETE FROM task_steps WHERE task_id = ?",
+                (task_id,),
+            )
+
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
         connection = sqlite3.connect(self.database_path)
@@ -136,6 +233,19 @@ class SQLiteTaskStore:
                 )
                 """
             )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS task_steps (
+                    step_id TEXT PRIMARY KEY,
+                    task_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    step_order INTEGER NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+                """
+            )
 
     @classmethod
     def _task_values(cls, task: Task) -> tuple[str, ...]:
@@ -147,6 +257,21 @@ class SQLiteTaskStore:
             task.status.value,
             cls._serialize_datetime(task.created_at),
             cls._serialize_datetime(task.updated_at),
+        )
+
+    @classmethod
+    def _step_values(
+        cls,
+        step: TaskStep,
+    ) -> tuple[str | int, ...]:
+        return (
+            step.step_id,
+            step.task_id,
+            step.title,
+            step.status.value,
+            step.order,
+            cls._serialize_datetime(step.created_at),
+            cls._serialize_datetime(step.updated_at),
         )
 
     @staticmethod
@@ -162,6 +287,23 @@ class SQLiteTaskStore:
             title=values["title"],
             description=values["description"],
             status=TaskStatus(values["status"]),
+            created_at=datetime.fromisoformat(
+                values["created_at"]
+            ).astimezone(UTC),
+            updated_at=datetime.fromisoformat(
+                values["updated_at"]
+            ).astimezone(UTC),
+        )
+
+    @staticmethod
+    def _row_to_step(row: sqlite3.Row) -> TaskStep:
+        values: dict[str, Any] = dict(row)
+        return TaskStep(
+            step_id=values["step_id"],
+            task_id=values["task_id"],
+            title=values["title"],
+            status=TaskStepStatus(values["status"]),
+            order=values["step_order"],
             created_at=datetime.fromisoformat(
                 values["created_at"]
             ).astimezone(UTC),

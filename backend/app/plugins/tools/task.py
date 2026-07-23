@@ -1,5 +1,6 @@
 from app.core.task.models import Task
 from app.core.task.state import TaskStatus
+from app.core.task.step import TaskStep
 from app.core.tools.execution_context import (
     ToolExecutionContext,
 )
@@ -31,6 +32,16 @@ def _require_string(
     return value
 
 
+def _require_integer(
+    arguments: dict[str, object],
+    name: str,
+) -> int:
+    value = arguments.get(name)
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise ValueError(f"{name} must be an integer")
+    return value
+
+
 def _serialize_task(task: Task) -> dict[str, str]:
     return {
         "task_id": task.task_id,
@@ -41,6 +52,33 @@ def _serialize_task(task: Task) -> dict[str, str]:
         "created_at": task.created_at.isoformat(),
         "updated_at": task.updated_at.isoformat(),
     }
+
+
+def _serialize_step(
+    step: TaskStep,
+) -> dict[str, str | int]:
+    return {
+        "step_id": step.step_id,
+        "task_id": step.task_id,
+        "title": step.title,
+        "status": step.status.value,
+        "order": step.order,
+        "created_at": step.created_at.isoformat(),
+        "updated_at": step.updated_at.isoformat(),
+    }
+
+
+def _require_owned_task(
+    task_service: TaskService,
+    context: ToolExecutionContext,
+    task_id: str,
+) -> Task:
+    task = task_service.get_task(task_id)
+    if task.user_id != context.user_id:
+        raise PermissionError(
+            "Task does not belong to current user"
+        )
+    return task
 
 
 class CreateTaskTool(Tool):
@@ -169,3 +207,87 @@ class UpdateTaskStatusTool(Tool):
             status,
         )
         return _serialize_task(updated)
+
+
+class CreateTaskStepTool(Tool):
+    def __init__(self, task_service: TaskService) -> None:
+        self.task_service = task_service
+
+    @property
+    def name(self) -> str:
+        return "create_task_step"
+
+    @property
+    def description(self) -> str:
+        return "Create a step for a current user's task."
+
+    @property
+    def parameters(self) -> dict[str, object]:
+        return {
+            "type": "object",
+            "properties": {
+                "task_id": {"type": "string"},
+                "title": {"type": "string"},
+                "order": {"type": "integer"},
+            },
+            "required": ["task_id", "title", "order"],
+            "additionalProperties": False,
+        }
+
+    async def execute(
+        self,
+        **arguments: object,
+    ) -> object:
+        context = _get_execution_context(arguments)
+        task_id = _require_string(arguments, "task_id")
+        _require_owned_task(
+            self.task_service,
+            context,
+            task_id,
+        )
+        step = self.task_service.create_step(
+            task_id=task_id,
+            title=_require_string(arguments, "title"),
+            order=_require_integer(arguments, "order"),
+        )
+        return _serialize_step(step)
+
+
+class ListTaskStepsTool(Tool):
+    def __init__(self, task_service: TaskService) -> None:
+        self.task_service = task_service
+
+    @property
+    def name(self) -> str:
+        return "list_task_steps"
+
+    @property
+    def description(self) -> str:
+        return "List steps for a current user's task."
+
+    @property
+    def parameters(self) -> dict[str, object]:
+        return {
+            "type": "object",
+            "properties": {
+                "task_id": {"type": "string"},
+            },
+            "required": ["task_id"],
+            "additionalProperties": False,
+        }
+
+    async def execute(
+        self,
+        **arguments: object,
+    ) -> object:
+        context = _get_execution_context(arguments)
+        task_id = _require_string(arguments, "task_id")
+        _require_owned_task(
+            self.task_service,
+            context,
+            task_id,
+        )
+        return [
+            _serialize_step(step)
+            for step in self.task_service.list_steps(task_id)
+        ]

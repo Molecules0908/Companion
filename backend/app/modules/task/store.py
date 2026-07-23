@@ -1,6 +1,7 @@
 from typing import Protocol
 
 from app.core.task.models import Task
+from app.core.task.step import TaskStep
 
 
 class TaskStore(Protocol):
@@ -15,3 +16,16 @@ class TaskStore(Protocol):
     def update(self, task: Task) -> None: ...
 
     def delete(self, task_id: str) -> None: ...
+
+    def save_step(self, step: TaskStep) -> None: ...
+
+    def get_step(
+        self,
+        step_id: str,
+    ) -> TaskStep | None: ...
+
+    def get_steps(self, task_id: str) -> list[TaskStep]: ...
+
+    def update_step(self, step: TaskStep) -> None: ...
+
+    def delete_steps(self, task_id: str) -> None: ...

@@ -26,7 +26,9 @@ from app.modules.emotion.provider import EmotionProvider
 from app.plugins.tools.calculator import CalculatorTool
 from app.plugins.tools.task import (
     CreateTaskTool,
+    CreateTaskStepTool,
     ListTasksTool,
+    ListTaskStepsTool,
     UpdateTaskStatusTool,
 )
 from app.modules.task.service import TaskService
@@ -136,6 +138,12 @@ def build_runtime() -> CompanionRuntime:
     )
     tool_registry.register(
         UpdateTaskStatusTool(task_service)
+    )
+    tool_registry.register(
+        CreateTaskStepTool(task_service)
+    )
+    tool_registry.register(
+        ListTaskStepsTool(task_service)
     )
     tool_executor = ToolExecutor(tool_registry)
     tool_provider = ExecutorToolProvider(tool_executor)
