@@ -3,7 +3,9 @@ import pytest
 from app.core.context.conversation_context import ConversationContext
 from app.core.orchestrator.orchestrator import ConversationOrchestrator
 
-from app.modules.memory.store import MemoryStore
+from app.modules.memory.in_memory_store import (
+    InMemoryMemoryStore,
+)
 from app.modules.memory.service import MemoryService
 from app.modules.memory.provider import InMemoryMemoryProvider
 
@@ -23,7 +25,7 @@ class FakeOutput:
 async def test_full_conversation_runtime():
 
     # 创建 Memory 存储
-    store = MemoryStore()
+    store = InMemoryMemoryStore()
 
     # 创建 Memory 服务
     service = MemoryService(
@@ -32,7 +34,8 @@ async def test_full_conversation_runtime():
 
     # 添加用户历史记忆
     service.remember(
-        "User likes AI"
+        "User likes AI",
+        user_id="001",
     )
 
     # Memory Provider

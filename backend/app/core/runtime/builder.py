@@ -1,7 +1,12 @@
-from app.core.config.settings import get_settings
+from pathlib import Path
+
+from app.core.config.settings import Settings, get_settings
+from app.core.action.simple import SimpleActionResolver
 from app.core.agent.controller import AgentController
 from app.core.agent.loop import AgentLoop
 from app.core.events import InMemoryEventBus
+from app.core.execution.engine import ExecutionEngine
+from app.core.execution.task_loop import TaskExecutionLoop
 from app.core.factory.llm_factory import LLMFactory
 from app.core.orchestrator.orchestrator import ConversationOrchestrator
 from app.core.planning.simple import SimplePlanner
@@ -13,9 +18,27 @@ from app.core.tools.registry import ToolRegistry
 
 from app.infrastructure.http.client import HTTPClient
 
-from app.modules.memory.store import MemoryStore
+from app.modules.memory.sqlite_store import SQLiteMemoryStore
+from app.modules.agent import AgentBrain
+from app.modules.avatar import RuleBasedAvatarController
+from app.modules.llm import GLMProvider, LLMService
 from app.modules.memory.service import MemoryService
 from app.modules.memory.provider import InMemoryMemoryProvider
+from app.modules.memory.rule_extractor import (
+    RuleBasedMemoryExtractor,
+)
+from app.modules.conversation.chat import ChatService
+from app.modules.conversation.service import ConversationService
+from app.modules.conversation.provider import (
+    StoredConversationProvider,
+)
+from app.modules.conversation.sqlite_store import (
+    SQLiteConversationStore,
+)
+from app.modules.companion.service import CompanionService
+from app.modules.companion.sqlite_store import (
+    SQLiteCompanionStore,
+)
 from app.modules.planning.bridge import PlanTaskBridge
 
 from app.modules.personality.loader import PersonalityLoader
@@ -25,6 +48,9 @@ from app.modules.personality.provider import PersonalityProvider
 from app.modules.emotion.state import EmotionState
 from app.modules.emotion.service import EmotionService
 from app.modules.emotion.provider import EmotionProvider
+from app.modules.emotion.rule_detector import (
+    RuleBasedEmotionDetector,
+)
 from app.plugins.tools.calculator import CalculatorTool
 from app.plugins.tools.task import (
     CreateTaskTool,
@@ -34,6 +60,7 @@ from app.plugins.tools.task import (
     UpdateTaskStatusTool,
 )
 from app.modules.task.service import TaskService
+from app.modules.task.progress import TaskProgressService
 from app.modules.task.sqlite_store import SQLiteTaskStore
 
 
@@ -60,16 +87,65 @@ def build_tool_provider() -> ToolProvider:
     return ExecutorToolProvider(executor)
 
 
-def build_runtime() -> CompanionRuntime:
+def build_chat_service(
+    agent_controller: AgentController,
+    conversation_database_path: str | Path,
+    companion_database_path: str | Path,
+    *,
+    memory_service: MemoryService | None = None,
+    conversation_service: ConversationService | None = None,
+) -> ChatService:
+    """Build ChatService around an existing AgentController."""
+
+    if conversation_service is None:
+        conversation_store = SQLiteConversationStore(
+            conversation_database_path
+        )
+        conversation_service = ConversationService(
+            conversation_store
+        )
+    companion_store = SQLiteCompanionStore(
+        companion_database_path
+    )
+    companion_service = CompanionService(companion_store)
+    profile = companion_store.get_default()
+    if profile is None:
+        legacy = PersonalityLoader(
+            "app/core/config/personality.json"
+        ).load()
+        profile = companion_service.create_companion(
+            legacy.name,
+            ", ".join(legacy.traits),
+            legacy.style,
+        )
+    return ChatService(
+        conversation_service,
+        agent_controller,
+        companion_service,
+        profile.companion_id,
+        memory_extractor=(
+            RuleBasedMemoryExtractor()
+            if memory_service is not None
+            else None
+        ),
+        memory_service=memory_service,
+        emotion_detector=RuleBasedEmotionDetector(),
+    )
+
+
+def build_runtime(
+    settings: Settings | None = None,
+    http_client: HTTPClient | None = None,
+) -> CompanionRuntime:
     """
     Build complete Companion runtime.
     """
 
     # Load configuration
-    settings = get_settings()
+    settings = settings or get_settings()
 
     # Infrastructure
-    http_client = HTTPClient()
+    http_client = http_client or HTTPClient()
 
     # Events
     event_bus = InMemoryEventBus()
@@ -79,16 +155,39 @@ def build_runtime() -> CompanionRuntime:
         settings,
         http_client,
     )
+    agent_brain = None
+    if settings.glm_api_key != "":
+        glm_provider = GLMProvider(
+            api_key=settings.glm_api_key,
+            model=settings.glm_model,
+            client=http_client,
+            timeout=settings.timeout,
+        )
+        llm_service = LLMService(glm_provider)
+        agent_brain = AgentBrain(llm_service)
 
     # Memory
-    store = MemoryStore()
+    memory_store = SQLiteMemoryStore(
+        settings.memory_database_path
+    )
 
     memory_service = MemoryService(
-        store
+        memory_store
     )
 
     memory = InMemoryMemoryProvider(
         memory_service
+    )
+
+    # Conversation history
+    conversation_store = SQLiteConversationStore(
+        settings.conversation_database_path
+    )
+    conversation_service = ConversationService(
+        conversation_store
+    )
+    conversation = StoredConversationProvider(
+        conversation_service
     )
 
     # Personality
@@ -151,8 +250,26 @@ def build_runtime() -> CompanionRuntime:
     tool_executor = ToolExecutor(tool_registry)
     tool_provider = ExecutorToolProvider(tool_executor)
 
+    # Execution
+    execution_engine = ExecutionEngine(
+        task_service,
+        tool_provider,
+    )
+
     # Planning
     planner = SimplePlanner()
+
+    # Action
+    action_resolver = SimpleActionResolver()
+
+    # Task execution coordination
+    task_execution_loop = TaskExecutionLoop(
+        task_service,
+        action_resolver,
+        execution_engine,
+    )
+    task_progress_service = TaskProgressService(task_service)
+    avatar_controller = RuleBasedAvatarController()
 
     # Conversation core
     orchestrator = ConversationOrchestrator(
@@ -165,6 +282,13 @@ def build_runtime() -> CompanionRuntime:
         task_service=task_service,
         planner=planner,
         plan_task_bridge=plan_task_bridge,
+        execution_engine=execution_engine,
+        action_resolver=action_resolver,
+        task_execution_loop=task_execution_loop,
+        task_progress_service=task_progress_service,
+        agent_brain=agent_brain,
+        conversation=conversation,
+        avatar_controller=avatar_controller,
     )
 
     # Agent

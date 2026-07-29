@@ -147,6 +147,24 @@ def test_service_rejects_step_for_missing_task():
         service.create_step("missing", "Unknown", 1)
 
 
+def test_service_gets_existing_step():
+    service, _, task = make_service()
+    step = service.create_step(
+        task.task_id,
+        "Book travel",
+        1,
+    )
+
+    assert service.get_step(step.step_id) is step
+
+
+def test_service_get_step_rejects_missing_id():
+    service, _, _ = make_service()
+
+    with pytest.raises(KeyError, match="missing"):
+        service.get_step("missing")
+
+
 def test_update_step_status_replaces_snapshot_in_order():
     service, store, task = make_service()
     original = service.create_step(

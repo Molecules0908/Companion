@@ -1,32 +1,24 @@
-class MemoryStore:
-    """
-    Simple in-memory storage.
+from typing import Protocol
 
-    This is only a v0.1 implementation.
-    It can be replaced by database/vector storage later.
-    """
+from app.core.memory import MemoryItem
 
-    def __init__(self):
-        self.items: list[str] = []
 
-    def save(self, memory: str) -> None:
-        """
-        Save a memory item.
-        """
-        self.items.append(memory)
+class MemoryStore(Protocol):
+    """Persistence contract for immutable MemoryItem snapshots."""
 
-    def search(self, keyword: str) -> list[str]:
-        """
-        Search memories by keyword.
-        """
-        return [
-            item
-            for item in self.items
-            if keyword.lower() in item.lower()
-        ]
+    def save(self, memory: MemoryItem) -> None: ...
 
-    def clear(self) -> None:
-        """
-        Remove all memories.
-        """
-        self.items.clear()
+    def get(self, memory_id: str) -> MemoryItem | None: ...
+
+    def list_by_user(
+        self,
+        user_id: str,
+    ) -> list[MemoryItem]: ...
+
+    def find(
+        self,
+        user_id: str,
+        key: str,
+    ) -> MemoryItem | None: ...
+
+    def update(self, memory: MemoryItem) -> None: ...

@@ -74,14 +74,18 @@ class TaskService:
         self._get_required(task_id)
         return self.store.get_steps(task_id)
 
+    def get_step(self, step_id: str) -> TaskStep:
+        step = self.store.get_step(step_id)
+        if step is None:
+            raise KeyError(step_id)
+        return step
+
     def update_step_status(
         self,
         step_id: str,
         status: TaskStepStatus,
     ) -> TaskStep:
-        step = self.store.get_step(step_id)
-        if step is None:
-            raise KeyError(step_id)
+        step = self.get_step(step_id)
         updated = replace(
             step,
             status=status,

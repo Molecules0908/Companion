@@ -1,7 +1,8 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from app.core.container import runtime
+from app.core.container import get_chat_service
+from app.modules.conversation.chat import ChatService
 
 
 router = APIRouter()
@@ -10,22 +11,37 @@ router = APIRouter()
 class ChatRequest(BaseModel):
     user_id: str
     message: str
+    conversation_id: str | None = None
+
+
+class AvatarStateResponse(BaseModel):
+    status: str
+    expression: str
+    action: str
 
 
 class ChatResponse(BaseModel):
-    response: str
+    reply: str
+    conversation_id: str
+    avatar_state: AvatarStateResponse
 
 
 @router.post("/chat")
 async def chat(
     request: ChatRequest,
+    service: ChatService = Depends(get_chat_service),
 ) -> ChatResponse:
-
-    response = await runtime.chat(
+    result = await service.chat(
         user_id=request.user_id,
         message=request.message,
+        conversation_id=request.conversation_id,
     )
-
     return ChatResponse(
-        response=response
+        reply=result.reply,
+        conversation_id=result.conversation_id,
+        avatar_state=AvatarStateResponse(
+            status=result.avatar_state.status,
+            expression=result.avatar_state.expression,
+            action=result.avatar_state.action,
+        ),
     )

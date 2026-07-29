@@ -9,6 +9,7 @@ from app.core.agent import (
     ToolResult,
 )
 from app.core.agent.context import AgentContext
+from app.core.emotion import EmotionState
 from app.core.context.conversation_context import ConversationContext
 from app.core.contracts.llm import LLMProvider
 from app.core.contracts.memory import MemoryProvider
@@ -18,11 +19,32 @@ from app.core.orchestrator.orchestrator import (
 )
 from app.core.tools.definition import ToolDefinition
 from app.core.task import Task, TaskStatus
+from app.core.companion import CompanionProfile
+from app.core.conversation import ConversationMessage
+from app.core.knowledge import KnowledgeChunk
+from app.core.avatar import (
+    AvatarExecutionContext,
+    AvatarState,
+)
+from app.core.avatar.execution_context import (
+    bind_avatar_execution_context,
+    get_avatar_execution_context,
+    reset_avatar_execution_context,
+)
+from app.modules.avatar.mock_controller import (
+    MockAvatarController,
+)
+from app.core.companion.execution_context import (
+    CompanionExecutionContext,
+    bind_companion_execution_context,
+    reset_companion_execution_context,
+)
 
 
 class FakeMemory(MemoryProvider):
     def __init__(self) -> None:
         self.calls: list[tuple[str, str]] = []
+        self.all_calls: list[str] = []
 
     async def retrieve(
         self,
@@ -30,6 +52,13 @@ class FakeMemory(MemoryProvider):
         query: str,
     ) -> list[str]:
         self.calls.append((user_id, query))
+        return ["remembered context"]
+
+    async def retrieve_all(
+        self,
+        user_id: str,
+    ) -> list[str]:
+        self.all_calls.append(user_id)
         return ["remembered context"]
 
 
@@ -72,6 +101,10 @@ def make_orchestrator(
     memory: MemoryProvider | None = None,
     tool_definitions=None,
     task_service=None,
+    personality=None,
+    conversation=None,
+    knowledge_retriever=None,
+    avatar_controller=None,
 ) -> ConversationOrchestrator:
     return ConversationOrchestrator(
         memory=memory or FakeMemory(),
@@ -79,7 +112,69 @@ def make_orchestrator(
         output=FakeOutput(),
         tool_definitions=tool_definitions,
         task_service=task_service,
+        personality=personality,
+        conversation=conversation,
+        knowledge_retriever=knowledge_retriever,
+        avatar_controller=avatar_controller,
     )
+
+
+class LegacyPersonalityProvider:
+    class Profile:
+        name = "Legacy"
+        style = "legacy style"
+        traits = ["legacy trait"]
+
+    def get_profile(self):
+        return self.Profile()
+
+
+class RecordingConversationProvider:
+    def __init__(self) -> None:
+        self.calls = []
+        self.messages = [
+            ConversationMessage(
+                conversation_id="conversation-1",
+                user_id="user-1",
+                role="user",
+                content="Previous message",
+            )
+        ]
+
+    def get_recent_messages(
+        self,
+        conversation_id,
+        user_id,
+        limit=10,
+        exclude_message_id=None,
+    ):
+        self.calls.append(
+            (
+                conversation_id,
+                user_id,
+                limit,
+                exclude_message_id,
+            )
+        )
+        return list(self.messages)
+
+
+class RecordingKnowledgeRetriever:
+    def __init__(
+        self,
+        chunks=None,
+        *,
+        error=None,
+    ):
+        self.chunks = list(chunks or [])
+        self.error = error
+        self.calls = []
+
+    def retrieve(self, query, limit=5):
+        self.calls.append((query, limit))
+        if self.error is not None:
+            raise self.error
+        return list(self.chunks)
 
 
 @pytest.mark.anyio
@@ -139,9 +234,8 @@ async def test_reason_passes_agent_state_and_memory_to_llm():
 
     await orchestrator.reason(state)
 
-    assert memory.calls == [
-        ("user-1", "What is 2 + 2?")
-    ]
+    assert memory.all_calls == ["user-1"]
+    assert memory.calls == []
     prompt = llm.prompts[0]
     assert "user-1" in prompt
     assert "conversation-1" in prompt
@@ -337,7 +431,12 @@ async def test_reason_builds_agent_context(monkeypatch):
     llm = FakeLLM("Done")
     orchestrator = make_orchestrator(llm)
 
-    await orchestrator.reason(make_state())
+    state = make_state()
+    state.emotion_state = EmotionState(
+        emotion="sad",
+        intensity=1.0,
+    )
+    await orchestrator.reason(state)
 
     assert len(captured) == 1
     context = captured[0]
@@ -346,7 +445,172 @@ async def test_reason_builds_agent_context(monkeypatch):
     assert context.conversation_id == "conversation-1"
     assert context.message == "What is 2 + 2?"
     assert context.memories == ["remembered context"]
+    assert context.emotion_state == state.emotion_state
     assert llm.prompts == ["formatted prompt"]
+
+
+@pytest.mark.anyio
+async def test_reason_reads_prior_conversation_and_excludes_current():
+    conversation = RecordingConversationProvider()
+    llm = FakeLLM("Done")
+    state = make_state()
+    state.current_message_id = "message-current"
+    orchestrator = make_orchestrator(
+        llm,
+        conversation=conversation,
+    )
+
+    await orchestrator.reason(state)
+
+    assert conversation.calls == [
+        (
+            "conversation-1",
+            "user-1",
+            10,
+            "message-current",
+        )
+    ]
+    prompt = llm.prompts[0]
+    assert "Previous message" in prompt
+    assert "Current User:\nWhat is 2 + 2?" in prompt
+
+
+@pytest.mark.anyio
+async def test_reason_retrieves_knowledge_for_current_message():
+    first = KnowledgeChunk(
+        content="First fact",
+        source="First Guide",
+    )
+    second = KnowledgeChunk(
+        content="Second fact",
+        source="Second Guide",
+    )
+    retriever = RecordingKnowledgeRetriever(
+        [second, first]
+    )
+    llm = FakeLLM("Done")
+    orchestrator = make_orchestrator(
+        llm,
+        knowledge_retriever=retriever,
+    )
+
+    await orchestrator.reason(make_state())
+
+    assert retriever.calls == [("What is 2 + 2?", 5)]
+    prompt = llm.prompts[0]
+    assert "Relevant Knowledge:" in prompt
+    assert prompt.index("Second Guide") < prompt.index(
+        "First Guide"
+    )
+
+
+@pytest.mark.anyio
+async def test_reason_without_retriever_preserves_old_prompt():
+    llm = FakeLLM("Done")
+
+    await make_orchestrator(llm).reason(make_state())
+
+    assert "Relevant Knowledge:" not in llm.prompts[0]
+
+
+@pytest.mark.anyio
+async def test_reason_propagates_knowledge_retriever_exception():
+    error = RuntimeError("knowledge failed")
+    retriever = RecordingKnowledgeRetriever(error=error)
+    llm = FakeLLM("unused")
+    orchestrator = make_orchestrator(
+        llm,
+        knowledge_retriever=retriever,
+    )
+
+    with pytest.raises(RuntimeError) as exc_info:
+        await orchestrator.reason(make_state())
+
+    assert exc_info.value is error
+    assert llm.prompts == []
+
+
+@pytest.mark.anyio
+async def test_reason_decides_avatar_from_complete_agent_context():
+    selected = AvatarState(
+        status="idle",
+        expression="happy",
+        action="wave",
+    )
+    controller = MockAvatarController(selected)
+    conversation = RecordingConversationProvider()
+    retriever = RecordingKnowledgeRetriever(
+        [
+            KnowledgeChunk(
+                content="Knowledge",
+                source="Guide",
+            )
+        ]
+    )
+    state = make_state()
+    state.emotion_state = EmotionState(
+        emotion="happy",
+        intensity=1.0,
+    )
+    orchestrator = make_orchestrator(
+        FakeLLM("Done"),
+        conversation=conversation,
+        knowledge_retriever=retriever,
+        avatar_controller=controller,
+    )
+    token = bind_avatar_execution_context(
+        AvatarExecutionContext(
+            avatar_state=AvatarState.default()
+        )
+    )
+    try:
+        await orchestrator.reason(state)
+        current = get_avatar_execution_context()
+        assert current is not None
+        assert current.avatar_state is selected
+    finally:
+        reset_avatar_execution_context(token)
+
+    context = controller.contexts[0]
+    assert context.memories == ["remembered context"]
+    assert context.conversation_history == conversation.messages
+    assert context.emotion_state == state.emotion_state
+    assert context.knowledge_context == retriever.chunks
+
+
+@pytest.mark.anyio
+async def test_reason_without_avatar_controller_keeps_bound_default():
+    default = AvatarState.default()
+    token = bind_avatar_execution_context(
+        AvatarExecutionContext(avatar_state=default)
+    )
+    try:
+        await make_orchestrator(
+            FakeLLM("Done")
+        ).reason(make_state())
+        current = get_avatar_execution_context()
+        assert current is not None
+        assert current.avatar_state is default
+    finally:
+        reset_avatar_execution_context(token)
+
+
+@pytest.mark.anyio
+async def test_reason_propagates_avatar_controller_exception():
+    error = RuntimeError("avatar failed")
+    controller = MockAvatarController(
+        AvatarState.default(),
+        error=error,
+    )
+    orchestrator = make_orchestrator(
+        FakeLLM("Done"),
+        avatar_controller=controller,
+    )
+
+    with pytest.raises(RuntimeError) as exc_info:
+        await orchestrator.reason(make_state())
+
+    assert exc_info.value is error
 
 
 @pytest.mark.anyio
@@ -380,3 +644,46 @@ async def test_reason_reads_user_tasks_and_includes_them_in_prompt():
     assert f'"task_id": "{task.task_id}"' in prompt
     assert '"title": "Hangzhou trip"' in prompt
     assert '"status": "RUNNING"' in prompt
+
+
+@pytest.mark.anyio
+async def test_reason_prefers_request_companion_profile():
+    llm = FakeLLM("Done")
+    orchestrator = make_orchestrator(
+        llm,
+        personality=LegacyPersonalityProvider(),
+    )
+    context = CompanionExecutionContext(
+        profile=CompanionProfile(
+            name="Nova",
+            personality="patient",
+            speaking_style="warm",
+        )
+    )
+    token = bind_companion_execution_context(context)
+    try:
+        await orchestrator.reason(make_state())
+    finally:
+        reset_companion_execution_context(token)
+
+    prompt = llm.prompts[0]
+    assert "Name: Nova" in prompt
+    assert "Personality: patient" in prompt
+    assert "Speaking Style: warm" in prompt
+    assert "Legacy" not in prompt
+
+
+@pytest.mark.anyio
+async def test_reason_falls_back_to_legacy_personality():
+    llm = FakeLLM("Done")
+    orchestrator = make_orchestrator(
+        llm,
+        personality=LegacyPersonalityProvider(),
+    )
+
+    await orchestrator.reason(make_state())
+
+    prompt = llm.prompts[0]
+    assert "Name: Legacy" in prompt
+    assert "Style: legacy style" in prompt
+    assert "Traits: legacy trait" in prompt

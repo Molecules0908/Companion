@@ -1,5 +1,6 @@
 from app.core.agent.loop import AgentLoop
 from app.core.agent.state import AgentState
+from app.core.emotion import EmotionState
 from app.core.tools.execution_context import (
     ToolExecutionContext,
     bind_tool_execution_context,
@@ -22,11 +23,15 @@ class AgentController:
         user_id: str,
         conversation_id: str,
         message: str,
+        current_message_id: str | None = None,
+        emotion_state: EmotionState | None = None,
     ) -> str:
         state = AgentState(
             user_id=user_id,
             user_message=message,
             conversation_id=conversation_id,
+            current_message_id=current_message_id,
+            emotion_state=emotion_state,
         )
 
         context_token = bind_tool_execution_context(

@@ -23,11 +23,29 @@ class Settings:
     )
     deepseek_model: str = "deepseek-chat"
 
+    # GLM configuration
+    glm_api_key: str = ""
+    glm_model: str = "glm-4-flash"
+
     # HTTP configuration
     timeout: int = 30
 
     # Task persistence
     task_database_path: str = "data/task.db"
+
+    # Memory persistence
+    memory_database_path: str = "data/memory.db"
+
+    # Conversation persistence
+    conversation_database_path: str = (
+        "data/conversation.db"
+    )
+
+    # Companion persistence
+    companion_database_path: str = "data/companion.db"
+
+    # Vision persistence
+    vision_database_path: str = "data/vision.db"
 
 
 def get_settings() -> Settings:
@@ -52,6 +70,14 @@ def get_settings() -> Settings:
             "DEEPSEEK_MODEL",
             "deepseek-chat",
         ),
+        glm_api_key=os.getenv(
+            "GLM_API_KEY",
+            "",
+        ),
+        glm_model=os.getenv(
+            "GLM_MODEL",
+            "glm-4-flash",
+        ),
         timeout=int(
             os.getenv(
                 "LLM_TIMEOUT",
@@ -61,5 +87,21 @@ def get_settings() -> Settings:
         task_database_path=os.getenv(
             "TASK_DATABASE_PATH",
             "data/task.db",
+        ),
+        memory_database_path=os.getenv(
+            "MEMORY_DATABASE_PATH",
+            "data/memory.db",
+        ),
+        conversation_database_path=os.getenv(
+            "CONVERSATION_DATABASE_PATH",
+            "data/conversation.db",
+        ),
+        companion_database_path=os.getenv(
+            "COMPANION_DATABASE_PATH",
+            "data/companion.db",
+        ),
+        vision_database_path=os.getenv(
+            "VISION_DATABASE_PATH",
+            "data/vision.db",
         ),
     )
