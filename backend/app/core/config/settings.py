@@ -1,0 +1,107 @@
+from dataclasses import dataclass
+import os
+
+from dotenv import load_dotenv
+
+
+load_dotenv()
+
+
+@dataclass
+class Settings:
+    """
+    Application configuration.
+    """
+
+    # LLM provider selection
+    llm_provider: str = "mock"
+
+    # DeepSeek configuration
+    deepseek_api_key: str = ""
+    deepseek_base_url: str = (
+        "https://api.deepseek.com"
+    )
+    deepseek_model: str = "deepseek-chat"
+
+    # GLM configuration
+    glm_api_key: str = ""
+    glm_model: str = "glm-4-flash"
+
+    # HTTP configuration
+    timeout: int = 30
+
+    # Task persistence
+    task_database_path: str = "data/task.db"
+
+    # Memory persistence
+    memory_database_path: str = "data/memory.db"
+
+    # Conversation persistence
+    conversation_database_path: str = (
+        "data/conversation.db"
+    )
+
+    # Companion persistence
+    companion_database_path: str = "data/companion.db"
+
+    # Vision persistence
+    vision_database_path: str = "data/vision.db"
+
+
+def get_settings() -> Settings:
+    """
+    Load settings from environment.
+    """
+
+    return Settings(
+        llm_provider=os.getenv(
+            "LLM_PROVIDER",
+            "mock",
+        ),
+        deepseek_api_key=os.getenv(
+            "DEEPSEEK_API_KEY",
+            "",
+        ),
+        deepseek_base_url=os.getenv(
+            "DEEPSEEK_BASE_URL",
+            "https://api.deepseek.com",
+        ),
+        deepseek_model=os.getenv(
+            "DEEPSEEK_MODEL",
+            "deepseek-chat",
+        ),
+        glm_api_key=os.getenv(
+            "GLM_API_KEY",
+            "",
+        ),
+        glm_model=os.getenv(
+            "GLM_MODEL",
+            "glm-4-flash",
+        ),
+        timeout=int(
+            os.getenv(
+                "LLM_TIMEOUT",
+                "30",
+            )
+        ),
+        task_database_path=os.getenv(
+            "TASK_DATABASE_PATH",
+            "data/task.db",
+        ),
+        memory_database_path=os.getenv(
+            "MEMORY_DATABASE_PATH",
+            "data/memory.db",
+        ),
+        conversation_database_path=os.getenv(
+            "CONVERSATION_DATABASE_PATH",
+            "data/conversation.db",
+        ),
+        companion_database_path=os.getenv(
+            "COMPANION_DATABASE_PATH",
+            "data/companion.db",
+        ),
+        vision_database_path=os.getenv(
+            "VISION_DATABASE_PATH",
+            "data/vision.db",
+        ),
+    )

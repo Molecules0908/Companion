@@ -1,0 +1,81 @@
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from app.core.companion import CompanionProfile
+from app.modules.companion.sqlite_store import (
+    SQLiteCompanionStore,
+)
+
+
+def make_profile(
+    companion_id: str,
+    created_at: datetime,
+) -> CompanionProfile:
+    return CompanionProfile(
+        companion_id=companion_id,
+        name=companion_id,
+        personality="patient",
+        speaking_style="warm",
+        created_at=created_at,
+        updated_at=created_at,
+    )
+
+
+def test_sqlite_companion_store_recovers_and_updates(tmp_path):
+    path = tmp_path / "companion.db"
+    profile = make_profile(
+        "companion-1",
+        datetime.now(UTC),
+    )
+    first = SQLiteCompanionStore(path)
+    first.save(profile)
+    updated = replace(
+        profile,
+        speaking_style="concise",
+        updated_at=profile.updated_at + timedelta(seconds=1),
+    )
+    first.update(updated)
+
+    restored = SQLiteCompanionStore(path).get(
+        profile.companion_id
+    )
+
+    assert restored == updated
+    assert restored is not None
+    assert restored.created_at.tzinfo is UTC
+    assert restored.updated_at.tzinfo is UTC
+    assert first.get("missing") is None
+    with pytest.raises(KeyError, match="missing"):
+        first.update(
+            replace(updated, companion_id="missing")
+        )
+
+
+def test_get_default_uses_stable_oldest_order(tmp_path):
+    store = SQLiteCompanionStore(
+        tmp_path / "companion.db"
+    )
+    now = datetime.now(UTC)
+    newer = make_profile("companion-z", now)
+    same_b = make_profile(
+        "companion-b",
+        now - timedelta(minutes=1),
+    )
+    same_a = make_profile(
+        "companion-a",
+        now - timedelta(minutes=1),
+    )
+    for profile in (newer, same_b, same_a):
+        store.save(profile)
+
+    assert store.get_default() == same_a
+
+
+def test_get_default_returns_none_for_empty_store(tmp_path):
+    store = SQLiteCompanionStore(
+        tmp_path / "companion.db"
+    )
+
+    assert store.get_default() is None

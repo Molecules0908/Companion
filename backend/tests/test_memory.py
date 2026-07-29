@@ -1,36 +1,27 @@
-from app.modules.memory.store import MemoryStore
+from app.modules.memory.in_memory_store import (
+    InMemoryMemoryStore,
+)
 from app.modules.memory.service import MemoryService
 
 
-def test_memory_save_and_recall():
+def test_memory_save_and_recall_legacy_defaults():
+    memory = MemoryService(InMemoryMemoryStore())
 
-    store = MemoryStore()
-
-    memory = MemoryService(
-        store
-    )
-
-    memory.remember(
+    saved = memory.remember(
         "User likes artificial intelligence"
     )
+    result = memory.recall("artificial")
 
-    result = memory.recall(
-        "artificial"
-    )
-
+    assert saved.user_id == "default"
     assert result == [
         "User likes artificial intelligence"
     ]
 
 
-def test_memory_clear():
+def test_in_memory_store_items_remain_clearable_for_tests():
+    store = InMemoryMemoryStore()
+    MemoryService(store).remember("temporary memory")
 
-    store = MemoryStore()
-
-    store.save(
-        "temporary memory"
-    )
-
-    store.clear()
+    store.items.clear()
 
     assert store.items == []
