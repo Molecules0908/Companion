@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from app.core.memory import MemoryItem
+from app.core.memory import MemoryItem, MemoryType
 
 
 class SQLiteMemoryStore:
@@ -29,10 +29,12 @@ class SQLiteMemoryStore:
                     key,
                     value,
                     category,
+                    memory_type,
+                    importance,
                     created_at,
                     updated_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 self._values(memory),
             )
@@ -47,6 +49,8 @@ class SQLiteMemoryStore:
                     key,
                     value,
                     category,
+                    memory_type,
+                    importance,
                     created_at,
                     updated_at
                 FROM memory_items
@@ -69,6 +73,8 @@ class SQLiteMemoryStore:
                     key,
                     value,
                     category,
+                    memory_type,
+                    importance,
                     created_at,
                     updated_at
                 FROM memory_items
@@ -93,6 +99,8 @@ class SQLiteMemoryStore:
                     key,
                     value,
                     category,
+                    memory_type,
+                    importance,
                     created_at,
                     updated_at
                 FROM memory_items
@@ -114,6 +122,8 @@ class SQLiteMemoryStore:
                     key = ?,
                     value = ?,
                     category = ?,
+                    memory_type = ?,
+                    importance = ?,
                     updated_at = ?
                 WHERE memory_id = ?
                 """,
@@ -122,12 +132,23 @@ class SQLiteMemoryStore:
                     memory.key,
                     memory.value,
                     memory.category,
+                    memory.memory_type.value,
+                    memory.importance,
                     self._serialize(memory.updated_at),
                     memory.memory_id,
                 ),
             )
             if cursor.rowcount == 0:
                 raise KeyError(memory.memory_id)
+
+    def delete(self, memory_id: str) -> None:
+        with self._connect() as connection:
+            cursor = connection.execute(
+                "DELETE FROM memory_items WHERE memory_id = ?",
+                (memory_id,),
+            )
+            if cursor.rowcount == 0:
+                raise KeyError(memory_id)
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -149,23 +170,44 @@ class SQLiteMemoryStore:
                     key TEXT NOT NULL,
                     value TEXT NOT NULL,
                     category TEXT NOT NULL,
+                    memory_type TEXT NOT NULL DEFAULT 'LONG_TERM',
+                    importance REAL NOT NULL DEFAULT 0.5,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 )
                 """
             )
+            columns = {
+                row["name"]
+                for row in connection.execute(
+                    "PRAGMA table_info(memory_items)"
+                ).fetchall()
+            }
+            if "memory_type" not in columns:
+                connection.execute(
+                    "ALTER TABLE memory_items "
+                    "ADD COLUMN memory_type TEXT NOT NULL "
+                    "DEFAULT 'LONG_TERM'"
+                )
+            if "importance" not in columns:
+                connection.execute(
+                    "ALTER TABLE memory_items "
+                    "ADD COLUMN importance REAL NOT NULL DEFAULT 0.5"
+                )
 
     @classmethod
     def _values(
         cls,
         memory: MemoryItem,
-    ) -> tuple[str, ...]:
+    ) -> tuple[object, ...]:
         return (
             memory.memory_id,
             memory.user_id,
             memory.key,
             memory.value,
             memory.category,
+            memory.memory_type.value,
+            memory.importance,
             cls._serialize(memory.created_at),
             cls._serialize(memory.updated_at),
         )
@@ -183,6 +225,8 @@ class SQLiteMemoryStore:
             key=values["key"],
             value=values["value"],
             category=values["category"],
+            memory_type=MemoryType(values["memory_type"]),
+            importance=float(values["importance"]),
             created_at=datetime.fromisoformat(
                 values["created_at"]
             ).astimezone(UTC),

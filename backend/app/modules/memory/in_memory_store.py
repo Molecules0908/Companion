@@ -63,3 +63,10 @@ class InMemoryMemoryStore:
                 self.items[index] = memory
                 return
         raise KeyError(memory.memory_id)
+
+    def delete(self, memory_id: str) -> None:
+        for index, memory in enumerate(self.items):
+            if memory.memory_id == memory_id:
+                del self.items[index]
+                return
+        raise KeyError(memory_id)
