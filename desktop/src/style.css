@@ -1,0 +1,420 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: transparent;
+  background: transparent;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.desktop-companion {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+
+.companion-layout--chat {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  grid-template-rows: 170px minmax(0, 1fr) 62px;
+  align-items: stretch;
+}
+
+.mode-toggle {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  z-index: 4;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid rgb(73 197 182 / 28%);
+  border-radius: 50%;
+  color: #45666a;
+  background: rgb(255 252 243 / 78%);
+  font: 700 13px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.mode-toggle--interactive {
+  -webkit-app-region: no-drag;
+}
+
+.companion-avatar {
+  display: grid;
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  margin: 0;
+  place-items: center;
+  background: transparent;
+}
+
+.companion-avatar--draggable {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.companion-avatar img {
+  display: block;
+  width: min(270px, 90vw);
+  height: min(270px, 90vh);
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 14px 22px rgb(28 48 55 / 18%));
+}
+
+.avatar--idle img {
+  animation: avatar-idle 3.2s ease-in-out infinite;
+}
+
+.avatar--thinking img {
+  animation: avatar-thinking 1.6s ease-in-out infinite;
+}
+
+.avatar--speaking img {
+  animation: avatar-speaking 700ms ease-in-out infinite;
+}
+
+.avatar--happy img {
+  animation: avatar-happy 800ms ease-out;
+}
+
+.avatar--concerned img {
+  animation: avatar-concerned 900ms ease-in-out infinite;
+}
+
+@keyframes avatar-idle {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes avatar-thinking {
+  0%, 100% { transform: rotate(-1deg) scale(0.99); }
+  50% { transform: rotate(1deg) scale(1.02); }
+}
+
+@keyframes avatar-speaking {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.025); }
+}
+
+@keyframes avatar-happy {
+  0% { transform: scale(1); }
+  45% { transform: translateY(-5px) scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+@keyframes avatar-concerned {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(-2px); }
+}
+
+.avatar--emotion-happy {
+  animation: avatar-emotion-happy 800ms ease-out;
+}
+
+.avatar--emotion-excited {
+  animation: avatar-emotion-happy 600ms ease-out;
+}
+
+.avatar--emotion-comfort {
+  animation: avatar-emotion-comfort 1.6s ease-in-out infinite;
+}
+
+.avatar--emotion-concerned {
+  animation: avatar-emotion-concerned 900ms ease-in-out infinite;
+}
+
+.avatar--action-wave img {
+  animation: avatar-action-wave 500ms ease-in-out;
+}
+
+.avatar--action-nod img {
+  animation: avatar-action-nod 500ms ease-in-out;
+}
+
+@keyframes avatar-emotion-happy {
+  0%, 100% { transform: translateY(0); }
+  45% { transform: translateY(-5px); }
+}
+
+@keyframes avatar-emotion-comfort {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.92; }
+}
+
+@keyframes avatar-emotion-concerned {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(0.94); }
+}
+
+@keyframes avatar-action-wave {
+  0%, 100% { transform: rotate(0); }
+  30% { transform: rotate(-4deg); }
+  70% { transform: rotate(4deg); }
+}
+
+@keyframes avatar-action-nod {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(5px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .companion-avatar,
+  .companion-avatar img {
+    animation: none;
+  }
+}
+
+.companion-layout--chat .companion-avatar {
+  grid-row: 1;
+  min-height: 0;
+}
+
+.companion-layout--chat .companion-avatar img {
+  width: 150px;
+  height: 150px;
+}
+
+.chat-history {
+  position: absolute;
+  right: 12px;
+  bottom: 76px;
+  left: 12px;
+  z-index: 1;
+  display: flex;
+  max-height: 82px;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgb(255 252 243 / 74%);
+  box-shadow: 0 3px 12px rgb(28 48 55 / 10%);
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.chat-history--interactive {
+  -webkit-app-region: no-drag;
+}
+
+.companion-layout--companion .chat-history {
+  display: none;
+}
+
+.companion-layout--chat .chat-history {
+  position: absolute;
+  top: 170px;
+  right: 14px;
+  bottom: 72px;
+  left: 14px;
+  max-height: none;
+  margin: 0;
+  overflow-y: auto;
+}
+
+.chat-history__empty {
+  margin: 0;
+  color: rgb(52 86 91 / 68%);
+  font: 500 11px/1.35 system-ui, sans-serif;
+  text-align: center;
+}
+
+.chat-message {
+  display: flex;
+  max-width: 82%;
+  flex: 0 0 auto;
+}
+
+.chat-message--user {
+  align-self: flex-end;
+}
+
+.chat-message--assistant {
+  align-self: flex-start;
+}
+
+.chat-message__content {
+  margin: 0;
+  padding: 5px 8px;
+  border-radius: 10px;
+  color: #34565b;
+  background: rgb(255 255 255 / 80%);
+  font: 500 11px/1.35 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.chat-message--user .chat-message__content {
+  color: #68401d;
+  background: rgb(255 214 170 / 88%);
+}
+
+.chat-bubble {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  left: 12px;
+  z-index: 2;
+  max-width: calc(100% - 24px);
+  max-height: 116px;
+  margin: 0;
+  padding: 10px 62px 10px 12px;
+  border-radius: 14px;
+  color: #34565b;
+  background: rgb(255 252 243 / 92%);
+  box-shadow: 0 6px 18px rgb(28 48 55 / 14%);
+  font: 500 13px/1.4 system-ui, sans-serif;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  animation: chat-bubble-in 160ms ease-out;
+  -webkit-app-region: no-drag;
+}
+
+.chat-bubble__close {
+  position: absolute;
+  top: 5px;
+  right: 34px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #45666a;
+  background: transparent;
+  cursor: pointer;
+}
+
+.chat-bubble__close::before {
+  content: '×';
+  font: 700 18px/1 system-ui, sans-serif;
+}
+
+.chat-bubble__close--interactive {
+  -webkit-app-region: no-drag;
+}
+
+@keyframes chat-bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.chat-input {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  left: 12px;
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 999px;
+  background: rgb(255 252 243 / 82%);
+  box-shadow: 0 3px 10px rgb(41 76 76 / 12%);
+}
+
+.chat-input--interactive {
+  -webkit-app-region: no-drag;
+}
+
+.companion-layout--chat .chat-input {
+  position: absolute;
+  right: 14px;
+  bottom: 10px;
+  left: 14px;
+}
+
+.chat-input textarea {
+  min-width: 0;
+  max-height: 64px;
+  flex: 1;
+  resize: none;
+  padding: 5px 9px;
+  border: 0;
+  outline: 0;
+  color: #34565b;
+  background: transparent;
+  font: 500 12px/1.2 system-ui, sans-serif;
+  overflow-y: auto;
+}
+
+.chat-input button {
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 999px;
+  color: #6f451f;
+  background: rgb(255 214 170 / 92%);
+  font: 700 11px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.chat-input button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.new-conversation {
+  position: absolute;
+  right: 14px;
+  bottom: 54px;
+  padding: 4px 8px;
+  border: 1px solid rgb(73 197 182 / 32%);
+  border-radius: 999px;
+  color: #45666a;
+  background: rgb(255 252 243 / 78%);
+  font: 600 10px/1 system-ui, sans-serif;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.new-conversation:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.hide-window {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid rgb(73 197 182 / 28%);
+  border-radius: 50%;
+  color: #45666a;
+  background: rgb(255 252 243 / 72%);
+  font: 700 13px/1 system-ui, sans-serif;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
