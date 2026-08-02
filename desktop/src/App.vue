@@ -8,6 +8,7 @@ import CompanionAvatar from './components/CompanionAvatar.vue'
 import CompanionLayout from './components/CompanionLayout.vue'
 import VoiceButton from './components/VoiceButton.vue'
 import VoiceDiagnostics from './components/VoiceDiagnostics.vue'
+import VoiceSessionStatus from './components/VoiceSessionStatus.vue'
 import { calculateDisplayTime } from './utils/chatBubble.js'
 import {
   createIdleManager,
@@ -22,6 +23,10 @@ import { createVoiceEventAdapter } from './services/avatar/voiceEventAdapter.js'
 import { createHttpASRAdapter } from './services/voice/httpASRAdapter.js'
 import { createHttpTTSAdapter } from './services/voice/httpTTSAdapter.js'
 import { createVoiceService } from './services/voice/voiceService.js'
+import {
+  createVoiceSessionController,
+  VoiceSessionStatus as VoiceStatus,
+} from './services/voice/voiceSessionController.js'
 import { playVoiceReply } from './services/voice/voicePlayback.js'
 import { createAudioCapture } from './services/voice/audioCapture.js'
 import { createAudioPlayer } from './services/voice/audioPlayer.js'
@@ -54,10 +59,16 @@ const chatEventAdapter = createChatEventAdapter({
 const voiceEventAdapter = createVoiceEventAdapter({
   eventSource: avatarEventSource,
 })
+let voiceSessionController = null
 const voiceService = createVoiceService({
   asrAdapter: createHttpASRAdapter(),
   ttsAdapter: createHttpTTSAdapter(),
-  audioCapture: createAudioCapture(),
+  audioCapture: createAudioCapture({
+    onRecordingError(error) {
+      voiceEventAdapter.onVoiceInputFinished()
+      voiceSessionController?.handleRecordingError(error)
+    },
+  }),
   audioPlayer: createAudioPlayer(),
 })
 
@@ -69,7 +80,23 @@ const inputMessage = ref('')
 const requestState = ref('idle')
 const messages = ref([])
 const mode = ref('companion')
-const voiceState = ref('idle')
+const voiceSession = ref(Object.freeze({
+  status: VoiceStatus.IDLE,
+  text: '',
+  error: null,
+}))
+voiceSessionController = createVoiceSessionController({ voiceService })
+const unsubscribeVoiceSession = voiceSessionController.subscribe((snapshot) => {
+  voiceSession.value = snapshot
+  if (snapshot.status === VoiceStatus.SUCCESS) {
+    inputMessage.value = snapshot.text
+  }
+})
+const voiceButtonState = computed(() => {
+  if (voiceSession.value.status === VoiceStatus.RECORDING) return 'recording'
+  if (voiceSession.value.status === VoiceStatus.PROCESSING) return 'processing'
+  return 'idle'
+})
 const voiceServerStatus = ref('offline')
 const voiceDiagnostics = ref(Object.freeze({
   status: 'offline',
@@ -218,47 +245,23 @@ const sendInputMessage = async (message) => {
 }
 
 const startVoiceInput = async () => {
-  if (requestState.value === 'sending' || voiceState.value === 'processing') {
+  if (
+    requestState.value === 'sending'
+    || voiceSession.value.status === VoiceStatus.PROCESSING
+  ) {
     return
   }
 
-  if (voiceState.value === 'idle') {
-    voiceState.value = 'processing'
-    voiceEventAdapter.onVoiceInputStarted()
-    try {
-      await voiceService.startListening()
-      voiceState.value = 'recording'
-    } catch (error) {
-      voiceEventAdapter.onVoiceInputFinished()
-      voiceState.value = 'idle'
-      const voiceError = error instanceof Error
-        ? error
-        : new Error(String(error))
-      chatEventAdapter.onRequestFailed(voiceError)
-      showMessage('语音输入失败')
-    }
+  if (voiceSession.value.status === VoiceStatus.RECORDING) {
+    voiceEventAdapter.onVoiceInputFinished()
+    await voiceSessionController.stopRecording()
     return
   }
 
-  voiceState.value = 'processing'
-  voiceEventAdapter.onVoiceInputFinished()
-  try {
-    const text = await voiceService.stopListening()
-    const voiceRequest = Symbol('voice-request')
-    activeVoiceRequest = voiceRequest
-    const sent = await sendInputMessage(text)
-    if (!sent || activeVoiceRequest === voiceRequest) {
-      activeVoiceRequest = null
-    }
-  } catch (error) {
-    activeVoiceRequest = null
-    const voiceError = error instanceof Error
-      ? error
-      : new Error(String(error))
-    chatEventAdapter.onRequestFailed(voiceError)
-    showMessage('语音输入失败')
-  } finally {
-    voiceState.value = 'idle'
+  voiceEventAdapter.onVoiceInputStarted()
+  await voiceSessionController.startRecording()
+  if (voiceSession.value.status === VoiceStatus.ERROR) {
+    voiceEventAdapter.onVoiceInputFinished()
   }
 }
 
@@ -393,6 +396,8 @@ onBeforeUnmount(() => {
 
   clearHideTimer()
   avatarEffectController.dispose()
+  unsubscribeVoiceSession()
+  voiceSessionController.dispose()
   voiceService.dispose()
   unsubscribeRuntime()
   runtimeStore.dispose()
@@ -443,10 +448,11 @@ onBeforeUnmount(() => {
     </template>
     <template #controls>
     <VoiceDiagnostics :diagnostics="voiceDiagnostics" />
+    <VoiceSessionStatus :session="voiceSession" />
     <VoiceButton
-      :state="voiceState"
+      :state="voiceButtonState"
       :server-status="voiceServerStatus"
-      :disabled="requestState === 'sending' || voiceState === 'processing'"
+      :disabled="requestState === 'sending' || voiceButtonState === 'processing'"
       @activate="startVoiceInput"
     />
     <button

@@ -44,6 +44,17 @@ function executePreload() {
 }
 
 describe('Electron preload bridge', () => {
+  it('exposes a minimal standalone Voice transcription API', () => {
+    const { exposed } = executePreload()
+
+    expect(Object.keys(exposed.voice)).toEqual(['transcribe'])
+    expect(exposed.voice.transcribe).toBeTypeOf('function')
+    expect(exposed.voice.ipcRenderer).toBeUndefined()
+    expect(exposed.voice.require).toBeUndefined()
+    expect(exposed.voice.fetch).toBeUndefined()
+    expect(Object.isFrozen(exposed.voice)).toBe(true)
+  })
+
   it('exposes only the approved Companion APIs', () => {
     const { exposed } = executePreload()
 
@@ -133,15 +144,23 @@ describe('Electron preload bridge', () => {
     const { exposed, ipcRenderer } = executePreload()
     const audio = new Blob(['voice'], { type: 'audio/webm' })
 
-    await exposed.companion.voice.transcribe(audio)
+    await exposed.voice.transcribe(audio)
 
     const [channel, payload] = ipcRenderer.invoke.mock.calls[0]
-    expect(channel).toBe('voice-transcribe')
+    expect(channel).toBe('voice:transcribe')
     expect(Array.from(payload.bytes)).toEqual([118, 111, 105, 99, 101])
     expect(payload).toMatchObject({
       contentType: 'audio/webm',
       filename: 'recording.webm',
     })
+  })
+
+  it('rejects Blob input without an audio content type before IPC', async () => {
+    const { exposed, ipcRenderer } = executePreload()
+
+    await expect(exposed.voice.transcribe(new Blob(['voice'])))
+      .rejects.toThrow('audio content type')
+    expect(ipcRenderer.invoke).not.toHaveBeenCalled()
   })
 
   it('invokes Main TTS without exposing the server URL or HTTP client', () => {

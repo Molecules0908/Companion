@@ -34,6 +34,64 @@ function createMediaRecorderFactory() {
 }
 
 describe('AudioCapture', () => {
+  it('prefers the webm Opus recording format when supported', async () => {
+    const stream = { getTracks: () => [{ stop: vi.fn() }] }
+    const constructorCalls = []
+    class FormatAwareRecorder {
+      static isTypeSupported = vi.fn((type) => (
+        type === 'audio/webm;codecs=opus' || type === 'audio/webm'
+      ))
+
+      constructor(receivedStream, options) {
+        constructorCalls.push([receivedStream, options])
+        this.state = 'inactive'
+        this.mimeType = options.mimeType
+        this.listeners = new Map()
+      }
+
+      addEventListener(event, callback) { this.listeners.set(event, callback) }
+      start() { this.state = 'recording' }
+      stop() { this.state = 'inactive'; this.listeners.get('stop')?.() }
+    }
+    const capture = createAudioCapture({
+      getUserMedia: vi.fn().mockResolvedValue(stream),
+      MediaRecorderClass: FormatAwareRecorder,
+    })
+
+    await capture.startRecording()
+
+    expect(constructorCalls).toEqual([
+      [stream, { mimeType: 'audio/webm;codecs=opus' }],
+    ])
+  })
+
+  it('uses the browser default when no preferred format is supported', async () => {
+    const constructorCalls = []
+    class DefaultFormatRecorder {
+      static isTypeSupported = vi.fn().mockReturnValue(false)
+
+      constructor(...args) {
+        constructorCalls.push(args)
+        this.state = 'inactive'
+        this.mimeType = 'audio/mp4'
+        this.listeners = new Map()
+      }
+
+      addEventListener(event, callback) { this.listeners.set(event, callback) }
+      start() { this.state = 'recording' }
+      stop() { this.state = 'inactive'; this.listeners.get('stop')?.() }
+    }
+    const stream = { getTracks: () => [{ stop: vi.fn() }] }
+    const capture = createAudioCapture({
+      getUserMedia: vi.fn().mockResolvedValue(stream),
+      MediaRecorderClass: DefaultFormatRecorder,
+    })
+
+    await capture.startRecording()
+
+    expect(constructorCalls).toEqual([[stream]])
+  })
+
   it('requests microphone permission and starts recording', async () => {
     const track = { stop: vi.fn() }
     const stream = { getTracks: () => [track] }
@@ -80,6 +138,24 @@ describe('AudioCapture', () => {
     expect(capture.isRecording()).toBe(false)
   })
 
+  it('rejects a concurrent start while microphone permission is pending', async () => {
+    let resolvePermission
+    const getUserMedia = vi.fn(() => new Promise((resolve) => {
+      resolvePermission = resolve
+    }))
+    const { FakeMediaRecorder } = createMediaRecorderFactory()
+    const capture = createAudioCapture({ getUserMedia, MediaRecorderClass: FakeMediaRecorder })
+
+    const firstStart = capture.startRecording()
+    await expect(capture.startRecording()).rejects.toThrow(
+      'Audio recording is already starting',
+    )
+    resolvePermission({ getTracks: () => [{ stop: vi.fn() }] })
+    await firstStart
+
+    expect(getUserMedia).toHaveBeenCalledOnce()
+  })
+
   it('releases an acquired stream when disposed', async () => {
     const track = { stop: vi.fn() }
     const capture = createAudioCapture({
@@ -114,18 +190,68 @@ describe('AudioCapture', () => {
   it('releases the stream when the recorder fails while active', async () => {
     const track = { stop: vi.fn() }
     const { FakeMediaRecorder, instances } = createMediaRecorderFactory()
+    const onRecordingError = vi.fn()
     const capture = createAudioCapture({
       getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [track] }),
       MediaRecorderClass: FakeMediaRecorder,
+      onRecordingError,
     })
     await capture.startRecording()
 
-    instances[0].listeners.get('error')?.({ error: new Error('device lost') })
+    const deviceError = new Error('device lost')
+    instances[0].listeners.get('error')?.({ error: deviceError })
 
     expect(capture.isRecording()).toBe(false)
     expect(track.stop).toHaveBeenCalledOnce()
-    await expect(capture.stopRecording()).rejects.toThrow(
-      'Audio recording is not active',
-    )
+    expect(onRecordingError).toHaveBeenCalledWith(deviceError)
+    await expect(capture.stopRecording()).rejects.toBe(deviceError)
+  })
+
+  it('cleans up when MediaRecorder.stop throws synchronously', async () => {
+    const track = { stop: vi.fn() }
+    class StopFailingRecorder {
+      constructor() {
+        this.state = 'inactive'
+        this.mimeType = 'audio/webm'
+        this.listeners = new Map()
+      }
+      addEventListener(event, callback) { this.listeners.set(event, callback) }
+      start() { this.state = 'recording' }
+      stop() { throw new Error('stop failed') }
+    }
+    const capture = createAudioCapture({
+      getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [track] }),
+      MediaRecorderClass: StopFailingRecorder,
+    })
+    await capture.startRecording()
+
+    await expect(capture.stopRecording()).rejects.toThrow('stop failed')
+    expect(track.stop).toHaveBeenCalledOnce()
+    expect(capture.isRecording()).toBe(false)
+  })
+
+  it('rejects a pending stop when disposed', async () => {
+    const track = { stop: vi.fn() }
+    class DeferredStopRecorder {
+      constructor() {
+        this.state = 'inactive'
+        this.mimeType = 'audio/webm'
+        this.listeners = new Map()
+      }
+      addEventListener(event, callback) { this.listeners.set(event, callback) }
+      start() { this.state = 'recording' }
+      stop() { this.state = 'inactive' }
+    }
+    const capture = createAudioCapture({
+      getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [track] }),
+      MediaRecorderClass: DeferredStopRecorder,
+    })
+    await capture.startRecording()
+    const stopping = capture.stopRecording()
+
+    capture.dispose()
+
+    await expect(stopping).rejects.toThrow('Audio capture is disposed')
+    expect(track.stop).toHaveBeenCalledOnce()
   })
 })
