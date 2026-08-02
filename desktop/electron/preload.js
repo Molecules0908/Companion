@@ -14,7 +14,7 @@ const GET_AVATAR_RUNTIME_CHANNEL = 'get-avatar-runtime'
 const AVATAR_RUNTIME_UPDATED_CHANNEL = 'avatar-runtime-updated'
 const PUBLISH_AVATAR_RUNTIME_CHANNEL = 'publish-avatar-runtime'
 const RUNTIME_PUBLISH_EVENT = 'companion:publish-avatar-runtime'
-const VOICE_TRANSCRIBE_CHANNEL = 'voice-transcribe'
+const VOICE_TRANSCRIBE_CHANNEL = 'voice:transcribe'
 const VOICE_SYNTHESIZE_CHANNEL = 'voice-synthesize'
 const GET_VOICE_STATUS_CHANNEL = 'get-voice-status'
 const VOICE_STATUS_UPDATED_CHANNEL = 'voice-status-updated'
@@ -32,6 +32,21 @@ function subscribe(channel, callback) {
 
 function freezeDiagnostics(snapshot) {
   return Object.freeze({ ...snapshot })
+}
+
+async function transcribeAudio(audio) {
+  if (typeof audio?.arrayBuffer !== 'function') {
+    throw new TypeError('Voice transcription requires an audio Blob')
+  }
+  if (typeof audio.type !== 'string' || !audio.type.startsWith('audio/')) {
+    throw new TypeError('Voice transcription requires an audio content type')
+  }
+  const bytes = new Uint8Array(await audio.arrayBuffer())
+  return ipcRenderer.invoke(VOICE_TRANSCRIBE_CHANNEL, {
+    bytes,
+    contentType: audio.type,
+    filename: 'recording.webm',
+  })
 }
 
 window.addEventListener(RUNTIME_PUBLISH_EVENT, (event) => {
@@ -80,17 +95,7 @@ const companionApi = Object.freeze({
     return subscribe(AVATAR_RUNTIME_UPDATED_CHANNEL, callback)
   },
   voice: Object.freeze({
-    async transcribe(audio) {
-      if (typeof audio?.arrayBuffer !== 'function') {
-        throw new TypeError('Voice transcription requires an audio Blob')
-      }
-      const bytes = new Uint8Array(await audio.arrayBuffer())
-      return ipcRenderer.invoke(VOICE_TRANSCRIBE_CHANNEL, {
-        bytes,
-        contentType: audio.type || 'application/octet-stream',
-        filename: 'recording.webm',
-      })
-    },
+    transcribe: transcribeAudio,
     synthesize(text) {
       return ipcRenderer.invoke(VOICE_SYNTHESIZE_CHANNEL, text)
     },
@@ -113,4 +118,9 @@ const companionApi = Object.freeze({
   }),
 })
 
+const voiceApi = Object.freeze({
+  transcribe: transcribeAudio,
+})
+
 contextBridge.exposeInMainWorld('companion', companionApi)
+contextBridge.exposeInMainWorld('voice', voiceApi)

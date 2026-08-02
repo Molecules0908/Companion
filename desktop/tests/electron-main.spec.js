@@ -27,11 +27,31 @@ import {
   registerVoiceDiagnosticsHandlers,
   resolveRendererTarget,
   sendMessage,
+  spawnVoiceServerProcess,
 } from '../electron/main.js'
 import { createAvatarRuntimeBridge } from '../electron/avatar_runtime_bridge.js'
 
 
 describe('Electron main process', () => {
+  it('starts the managed Voice Server with production FunASR defaults', () => {
+    const spawnProcess = vi.fn(() => ({ pid: 1234 }))
+
+    spawnVoiceServerProcess(spawnProcess)
+
+    expect(spawnProcess).toHaveBeenCalledWith(
+      'uv',
+      expect.any(Array),
+      expect.objectContaining({
+        env: expect.objectContaining({
+          ...process.env,
+          COMPANION_ASR_PROVIDER: 'funasr',
+          COMPANION_ASR_DEVICE: 'auto',
+          COMPANION_ASR_ALLOW_DOWNLOAD: 'true',
+        }),
+      }),
+    )
+  })
+
   it('uses the approved fixed transparent window options', () => {
     const options = createWindowOptions()
 
@@ -206,14 +226,52 @@ describe('Electron main process', () => {
       synthesize: vi.fn().mockResolvedValue('data:audio/wav;base64,UklGRg=='),
     }
     registerVoiceHandlers({ ipc, voiceClient })
-    const audio = { bytes: new Uint8Array([1]), contentType: 'audio/webm' }
+    const audio = {
+      bytes: new Uint8Array([1]),
+      contentType: 'audio/webm',
+      filename: 'recording.webm',
+    }
 
-    await expect(handlers.get('voice-transcribe')({}, audio)).resolves.toBe('hello')
+    await expect(handlers.get('voice:transcribe')({}, audio)).resolves.toBe('hello')
     await expect(handlers.get('voice-synthesize')({}, 'reply')).resolves.toContain(
       'data:audio/wav',
     )
     expect(voiceClient.transcribe).toHaveBeenCalledWith(audio)
     expect(voiceClient.synthesize).toHaveBeenCalledWith('reply')
+  })
+
+  it('rejects unauthorized and invalid voice transcription payloads', async () => {
+    const handlers = new Map()
+    const ipc = {
+      handle: vi.fn((channel, callback) => handlers.set(channel, callback)),
+    }
+    const voiceClient = { transcribe: vi.fn(), synthesize: vi.fn() }
+    const authorizedSender = { id: 1 }
+    registerVoiceHandlers({
+      ipc,
+      voiceClient,
+      getAuthorizedSender: () => authorizedSender,
+      maxAudioBytes: 4,
+    })
+    const transcribe = handlers.get('voice:transcribe')
+
+    await expect(transcribe({ sender: { id: 2 } }, {
+      bytes: new Uint8Array([1]),
+      contentType: 'audio/webm',
+      filename: 'recording.webm',
+    })).rejects.toThrow('Unauthorized Voice transcription request')
+    await expect(transcribe({ sender: authorizedSender }, {
+      bytes: new Uint8Array([1, 2, 3, 4, 5]),
+      contentType: 'audio/webm',
+      filename: 'recording.webm',
+    })).rejects.toThrow('exceeds 4 bytes')
+    await expect(transcribe({ sender: authorizedSender }, {
+      bytes: new Uint8Array([1]),
+      contentType: 'text/plain',
+      filename: 'recording.webm',
+    })).rejects.toThrow('audio content type')
+
+    expect(voiceClient.transcribe).not.toHaveBeenCalled()
   })
 
   it('serves and broadcasts read-only Voice Server status', async () => {
@@ -404,6 +462,8 @@ describe('Electron main process', () => {
   })
 
   it('shows a connection failure without changing the avatar', async () => {
+    const error = new Error('backend exploded')
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     let handler
     const ipc = {
       handle: (_channel, callback) => {
@@ -411,7 +471,7 @@ describe('Electron main process', () => {
       },
     }
     const backendClient = {
-      sendMessage: vi.fn().mockRejectedValue(new Error('offline')),
+      sendMessage: vi.fn().mockRejectedValue(error),
     }
     const event = {
       sender: {
@@ -423,14 +483,20 @@ describe('Electron main process', () => {
       conversationId: 'existing-conversation',
     })
     registerChatHandler({ ipc, backendClient, session })
-    await handler(event, '你好')
+    const result = await handler(event, '你好')
 
+    expect(result).toEqual({ ok: false })
     expect(event.sender.send).toHaveBeenCalledOnce()
     expect(event.sender.send).toHaveBeenCalledWith(
       'show-message',
       '连接失败',
     )
+    expect(consoleError).toHaveBeenCalledWith(
+      'Desktop chat request failed',
+      error,
+    )
     expect(session.conversationId).toBe('existing-conversation')
+    consoleError.mockRestore()
   })
 
   it('prefers the configured development server URL', () => {

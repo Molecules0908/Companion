@@ -38,6 +38,8 @@ let windowController = createWindowController({
   getWindow: () => mainWindow,
 })
 
+const DEFAULT_MAX_VOICE_AUDIO_BYTES = 25 * 1024 * 1024
+
 
 export function createWindowOptions() {
   return {
@@ -94,7 +96,8 @@ export function registerChatHandler({
       }
 
       return result
-    } catch {
+    } catch (error) {
+      console.error('Desktop chat request failed', error)
       event.sender.send('show-message', '连接失败')
       return { ok: false }
     }
@@ -109,13 +112,48 @@ export function registerSessionResetHandler({ ipc, session }) {
 }
 
 
-export function registerVoiceHandlers({ ipc, voiceClient }) {
-  ipc.handle('voice-transcribe', async (_event, audio) => (
-    voiceClient.transcribe(audio)
-  ))
+export function registerVoiceHandlers({
+  ipc,
+  voiceClient,
+  getAuthorizedSender = () => mainWindow?.webContents,
+  maxAudioBytes = DEFAULT_MAX_VOICE_AUDIO_BYTES,
+}) {
+  ipc.handle('voice:transcribe', async (event, audio) => {
+    if (event.sender !== getAuthorizedSender()) {
+      throw new Error('Unauthorized Voice transcription request')
+    }
+    validateVoiceAudioPayload(audio, maxAudioBytes)
+    return voiceClient.transcribe(audio)
+  })
   ipc.handle('voice-synthesize', async (_event, text) => (
     voiceClient.synthesize(text)
   ))
+}
+
+export function validateVoiceAudioPayload(audio, maxAudioBytes) {
+  if (
+    audio === null
+    || typeof audio !== 'object'
+    || !ArrayBuffer.isView(audio.bytes)
+    || audio.bytes.byteLength === 0
+  ) {
+    throw new TypeError('Voice transcription requires non-empty audio bytes')
+  }
+  if (audio.bytes.byteLength > maxAudioBytes) {
+    throw new RangeError(`Voice audio exceeds ${maxAudioBytes} bytes`)
+  }
+  if (
+    typeof audio.contentType !== 'string'
+    || !audio.contentType.startsWith('audio/')
+  ) {
+    throw new TypeError('Voice transcription requires an audio content type')
+  }
+  if (
+    typeof audio.filename !== 'string'
+    || !/^[a-zA-Z0-9._-]{1,128}$/.test(audio.filename)
+  ) {
+    throw new TypeError('Voice transcription filename is invalid')
+  }
 }
 
 
@@ -164,8 +202,8 @@ export function createVoiceShutdownHandler({ manager, quit }) {
 }
 
 
-export function spawnVoiceServerProcess() {
-  return spawn(
+export function spawnVoiceServerProcess(spawnProcess = spawn) {
+  return spawnProcess(
     'uv',
     [
       'run', 'uvicorn', 'main:app',
@@ -176,6 +214,12 @@ export function spawnVoiceServerProcess() {
       cwd: voiceServerRoot,
       windowsHide: true,
       stdio: 'ignore',
+      env: {
+        ...process.env,
+        COMPANION_ASR_PROVIDER: 'funasr',
+        COMPANION_ASR_DEVICE: 'auto',
+        COMPANION_ASR_ALLOW_DOWNLOAD: 'true',
+      },
     },
   )
 }

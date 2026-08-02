@@ -1,10 +1,29 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createHttpASRAdapter } from '../src/services/voice/httpASRAdapter.js'
 import { createHttpTTSAdapter } from '../src/services/voice/httpTTSAdapter.js'
 
 
 describe('HTTP Voice adapters', () => {
+  afterEach(() => {
+    delete window.voice
+    delete window.companion
+  })
+
+  it('uses the standalone window.voice bridge by default', async () => {
+    const audio = new Blob(['voice'], { type: 'audio/webm' })
+    const transcribe = vi.fn().mockResolvedValue('standalone transcript')
+    window.voice = { transcribe }
+    window.companion = {
+      voice: { transcribe: vi.fn().mockRejectedValue(new Error('legacy')) },
+    }
+
+    const adapter = createHttpASRAdapter()
+
+    await expect(adapter.transcribe(audio)).resolves.toBe('standalone transcript')
+    expect(transcribe).toHaveBeenCalledWith(audio)
+  })
+
   it('delegates ASR audio only through the preload voice API', async () => {
     const audio = new Blob(['voice'], { type: 'audio/webm' })
     const voiceApi = { transcribe: vi.fn().mockResolvedValue('hello') }

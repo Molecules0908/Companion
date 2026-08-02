@@ -6,7 +6,7 @@ export function createHttpASRAdapter({
 } = {}) {
   return createASRAdapter({
     transcribe(audio) {
-      const bridge = voiceApi ?? window.companion?.voice
+      const bridge = voiceApi ?? window.voice
       if (typeof bridge?.transcribe !== 'function') {
         throw new Error('Desktop Voice ASR bridge is not configured')
       }

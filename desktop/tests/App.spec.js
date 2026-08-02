@@ -23,6 +23,7 @@ describe('Desktop App', () => {
   afterEach(() => {
     vi.useRealTimers()
     delete window.companion
+    delete window.voice
   })
 
   it('keeps Voice controls offline when the preload bridge is unavailable', async () => {
@@ -145,7 +146,7 @@ describe('Desktop App', () => {
     expect(source).not.toContain('runtimeStore.update(')
   })
 
-  it('routes the mock Voice input through the existing chat path', async () => {
+  it('places a Voice transcript in ChatInput without sending until submitted', async () => {
     const track = { stop: vi.fn() }
     vi.stubGlobal('MediaRecorder', class {
       constructor() {
@@ -171,11 +172,11 @@ describe('Desktop App', () => {
     })
     const sendChat = vi.fn().mockResolvedValue({ ok: true })
     const transcribe = vi.fn().mockResolvedValue('voice server transcript')
+    window.voice = { transcribe }
     window.companion = {
       sendChat,
       voice: {
         getStatus: vi.fn().mockResolvedValue('ready'),
-        transcribe,
         synthesize: vi.fn(),
       },
     }
@@ -189,8 +190,15 @@ describe('Desktop App', () => {
     await flushPromises()
 
     expect(transcribe).toHaveBeenCalledWith(expect.any(Blob))
-    expect(sendChat).toHaveBeenCalledWith('voice server transcript')
+    expect(sendChat).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('voice server transcript')
+    expect(wrapper.get('textarea').element.value).toBe('voice server transcript')
     expect(track.stop).toHaveBeenCalledOnce()
+
+    await wrapper.get('form').trigger('submit')
+
+    expect(sendChat).toHaveBeenCalledOnce()
+    expect(sendChat).toHaveBeenCalledWith('voice server transcript')
   })
 
   it('releases the microphone stream when unmounted during recording', async () => {
@@ -220,6 +228,42 @@ describe('Desktop App', () => {
     await flushPromises()
     wrapper.unmount()
 
+    expect(track.stop).toHaveBeenCalledOnce()
+  })
+
+  it('returns to idle when MediaRecorder fails during recording', async () => {
+    let emitRecorderError
+    const track = { stop: vi.fn() }
+    vi.stubGlobal('MediaRecorder', class {
+      constructor() {
+        this.state = 'inactive'
+        this.mimeType = 'audio/webm'
+        this.listeners = new Map()
+        emitRecorderError = (error) => this.listeners.get('error')?.({ error })
+      }
+      addEventListener(event, callback) { this.listeners.set(event, callback) }
+      start() { this.state = 'recording' }
+      stop() { this.state = 'inactive' }
+    })
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [track] }),
+      },
+    })
+    window.companion = {
+      voice: { getStatus: vi.fn().mockResolvedValue('ready') },
+    }
+    const wrapper = mount(App)
+    await flushPromises()
+    await wrapper.getComponent(VoiceButton).trigger('click')
+    await flushPromises()
+
+    emitRecorderError(new Error('device lost'))
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.getComponent(VoiceButton).props('state')).toBe('idle')
+    expect(wrapper.text()).toContain('录音失败，请重试')
     expect(track.stop).toHaveBeenCalledOnce()
   })
 
