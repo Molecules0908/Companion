@@ -35,5 +35,18 @@ describe('VoiceSessionStatus', () => {
       .toBe('语音服务暂时不可用')
     expect(VoiceSessionStatus.__scopeId).toBeDefined()
   })
+
+  it('displays an independent voice output error', () => {
+    const wrapper = mount(VoiceSessionStatus, {
+      props: {
+        session: { status: 'success', text: 'reply', error: null },
+        outputError: '语音输出失败',
+      },
+    })
+
+    expect(wrapper.get('[data-testid="voice-output-error"]').text()).toBe(
+      '语音输出失败',
+    )
+  })
 })
 

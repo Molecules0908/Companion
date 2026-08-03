@@ -85,11 +85,13 @@ const voiceSession = ref(Object.freeze({
   text: '',
   error: null,
 }))
+let pendingVoiceInput = false
 voiceSessionController = createVoiceSessionController({ voiceService })
 const unsubscribeVoiceSession = voiceSessionController.subscribe((snapshot) => {
   voiceSession.value = snapshot
   if (snapshot.status === VoiceStatus.SUCCESS) {
     inputMessage.value = snapshot.text
+    pendingVoiceInput = true
   }
 })
 const voiceButtonState = computed(() => {
@@ -98,6 +100,7 @@ const voiceButtonState = computed(() => {
   return 'idle'
 })
 const voiceServerStatus = ref('offline')
+const voiceOutputError = ref('')
 const voiceDiagnostics = ref(Object.freeze({
   status: 'offline',
   pid: null,
@@ -119,6 +122,11 @@ let unsubscribeAvatar = null
 let unsubscribeVoiceStatus = null
 let unsubscribeVoiceDiagnostics = null
 let activeVoiceRequest = null
+
+const updateInputMessage = (value) => {
+  inputMessage.value = value
+  pendingVoiceInput = false
+}
 
 const clearHideTimer = () => {
   if (hideTimer !== null) {
@@ -171,16 +179,13 @@ const appendMessage = (role, content) => {
 }
 
 const speakAssistantReply = async (text) => {
+  voiceOutputError.value = ''
   await playVoiceReply({
     text,
     voiceService,
     voiceEventAdapter,
-    onError(error) {
-    const speechError = error instanceof Error
-      ? error
-      : new Error(String(error))
-    chatEventAdapter.onRequestFailed(speechError)
-    showMessage('语音输出失败')
+    onError() {
+      voiceOutputError.value = '语音输出失败'
     },
   })
 }
@@ -206,6 +211,8 @@ const sendInputMessage = async (message) => {
   }
 
   appendMessage(MessageRole.USER, message)
+  activeVoiceRequest = pendingVoiceInput ? Symbol('voice-request') : null
+  pendingVoiceInput = false
   requestState.value = 'sending'
   inputMessage.value = ''
   idleManager.recordActivity()
@@ -224,6 +231,7 @@ const sendInputMessage = async (message) => {
       applyBackendAvatarState(result.avatar_state)
     }
     if (result?.ok === false) {
+      activeVoiceRequest = null
       bubbleCompletesReply = false
       chatEventAdapter.onRequestFailed(new Error('Backend request failed'))
     } else if (!chatBubble.visible) {
@@ -231,6 +239,7 @@ const sendInputMessage = async (message) => {
     }
     return result?.ok !== false
   } catch (error) {
+    activeVoiceRequest = null
     requestState.value = 'error'
     bubbleCompletesReply = false
     const requestError = error instanceof Error
@@ -441,14 +450,18 @@ onBeforeUnmount(() => {
     </template>
     <template #input>
       <ChatInput
-        v-model="inputMessage"
+        :model-value="inputMessage"
         :disabled="requestState === 'sending'"
+        @update:model-value="updateInputMessage"
         @send="sendInputMessage"
       />
     </template>
     <template #controls>
     <VoiceDiagnostics :diagnostics="voiceDiagnostics" />
-    <VoiceSessionStatus :session="voiceSession" />
+    <VoiceSessionStatus
+      :session="voiceSession"
+      :output-error="voiceOutputError"
+    />
     <VoiceButton
       :state="voiceButtonState"
       :server-status="voiceServerStatus"

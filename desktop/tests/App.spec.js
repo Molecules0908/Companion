@@ -201,6 +201,190 @@ describe('Desktop App', () => {
     expect(sendChat).toHaveBeenCalledWith('voice server transcript')
   })
 
+  it('speaks the assistant reply for a microphone-originated chat turn', async () => {
+    let receiveMessage
+    const track = { stop: vi.fn() }
+    vi.stubGlobal('MediaRecorder', class {
+      constructor() {
+        this.state = 'inactive'
+        this.mimeType = 'audio/webm'
+        this.listeners = new Map()
+      }
+      addEventListener(event, callback) { this.listeners.set(event, callback) }
+      start() { this.state = 'recording' }
+      stop() {
+        this.state = 'inactive'
+        this.listeners.get('dataavailable')?.({
+          data: new Blob(['voice'], { type: this.mimeType }),
+        })
+        this.listeners.get('stop')?.()
+      }
+    })
+    vi.stubGlobal('Audio', class {
+      play() {
+        queueMicrotask(() => this.onended?.())
+        return Promise.resolve()
+      }
+      pause() {}
+    })
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [track] }),
+      },
+    })
+    const synthesize = vi.fn().mockResolvedValue('data:audio/wav;base64,UklGRg==')
+    window.voice = { transcribe: vi.fn().mockResolvedValue('voice transcript') }
+    window.companion = {
+      sendChat: vi.fn().mockResolvedValue({ ok: true }),
+      showMessage(callback) {
+        receiveMessage = callback
+        return vi.fn()
+      },
+      voice: { synthesize, getStatus: vi.fn().mockResolvedValue('ready') },
+    }
+    const wrapper = mount(App)
+    await flushPromises()
+
+    await wrapper.getComponent(VoiceButton).trigger('click')
+    await flushPromises()
+    await wrapper.getComponent(VoiceButton).trigger('click')
+    await flushPromises()
+    await wrapper.get('form').trigger('submit')
+    receiveMessage('assistant reply')
+    await flushPromises()
+
+    expect(synthesize).toHaveBeenCalledWith('assistant reply')
+  })
+
+  it('does not speak an assistant reply for a typed chat turn', async () => {
+    let receiveMessage
+    const synthesize = vi.fn()
+    window.companion = {
+      sendChat: vi.fn().mockResolvedValue({ ok: true }),
+      showMessage(callback) {
+        receiveMessage = callback
+        return vi.fn()
+      },
+      voice: { synthesize },
+    }
+    const wrapper = mount(App)
+    await wrapper.get('textarea').setValue('typed message')
+
+    await wrapper.get('form').trigger('submit')
+    receiveMessage('assistant reply')
+    await flushPromises()
+
+    expect(synthesize).not.toHaveBeenCalled()
+    expect(wrapper.getComponent(ChatHistory).text()).toContain('assistant reply')
+  })
+
+  it('treats a manually replaced voice transcript as typed input', async () => {
+    let receiveMessage
+    const track = { stop: vi.fn() }
+    vi.stubGlobal('MediaRecorder', class {
+      constructor() {
+        this.state = 'inactive'
+        this.mimeType = 'audio/webm'
+        this.listeners = new Map()
+      }
+      addEventListener(event, callback) { this.listeners.set(event, callback) }
+      start() { this.state = 'recording' }
+      stop() {
+        this.state = 'inactive'
+        this.listeners.get('dataavailable')?.({
+          data: new Blob(['voice'], { type: this.mimeType }),
+        })
+        this.listeners.get('stop')?.()
+      }
+    })
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [track] }),
+      },
+    })
+    const synthesize = vi.fn()
+    window.voice = { transcribe: vi.fn().mockResolvedValue('voice transcript') }
+    window.companion = {
+      sendChat: vi.fn().mockResolvedValue({ ok: true }),
+      showMessage(callback) {
+        receiveMessage = callback
+        return vi.fn()
+      },
+      voice: { synthesize, getStatus: vi.fn().mockResolvedValue('ready') },
+    }
+    const wrapper = mount(App)
+    await flushPromises()
+
+    await wrapper.getComponent(VoiceButton).trigger('click')
+    await flushPromises()
+    await wrapper.getComponent(VoiceButton).trigger('click')
+    await flushPromises()
+    await wrapper.get('textarea').setValue('replacement typed message')
+    await wrapper.get('form').trigger('submit')
+    receiveMessage('assistant reply')
+    await flushPromises()
+
+    expect(synthesize).not.toHaveBeenCalled()
+  })
+
+  it('keeps the assistant text when microphone reply TTS fails', async () => {
+    let receiveMessage
+    const track = { stop: vi.fn() }
+    vi.stubGlobal('MediaRecorder', class {
+      constructor() {
+        this.state = 'inactive'
+        this.mimeType = 'audio/webm'
+        this.listeners = new Map()
+      }
+      addEventListener(event, callback) { this.listeners.set(event, callback) }
+      start() { this.state = 'recording' }
+      stop() {
+        this.state = 'inactive'
+        this.listeners.get('dataavailable')?.({
+          data: new Blob(['voice'], { type: this.mimeType }),
+        })
+        this.listeners.get('stop')?.()
+      }
+    })
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [track] }),
+      },
+    })
+    window.voice = { transcribe: vi.fn().mockResolvedValue('voice transcript') }
+    window.companion = {
+      sendChat: vi.fn().mockResolvedValue({ ok: true }),
+      showMessage(callback) {
+        receiveMessage = callback
+        return vi.fn()
+      },
+      voice: {
+        synthesize: vi.fn().mockRejectedValue(new Error('TTS unavailable')),
+        getStatus: vi.fn().mockResolvedValue('ready'),
+      },
+    }
+    const wrapper = mount(App)
+    await flushPromises()
+
+    await wrapper.getComponent(VoiceButton).trigger('click')
+    await flushPromises()
+    await wrapper.getComponent(VoiceButton).trigger('click')
+    await flushPromises()
+    await wrapper.get('form').trigger('submit')
+    receiveMessage('assistant reply remains visible')
+    await flushPromises()
+
+    expect(wrapper.getComponent(ChatHistory).text()).toContain(
+      'assistant reply remains visible',
+    )
+    expect(wrapper.get('[data-testid="voice-output-error"]').text()).toBe(
+      '语音输出失败',
+    )
+  })
+
   it('releases the microphone stream when unmounted during recording', async () => {
     const track = { stop: vi.fn() }
     vi.stubGlobal('MediaRecorder', class {
