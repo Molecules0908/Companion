@@ -18,12 +18,13 @@ from app.core.tools.registry import ToolRegistry
 
 from app.infrastructure.http.client import HTTPClient
 
-from app.modules.memory.sqlite_store import SQLiteMemoryStore
+from app.memory.provider import AgentMemoryProvider
+from app.memory.intelligence import MemoryIntelligenceService
+from app.memory.service import MemoryService
+from app.memory.sqlite_repository import SQLiteMemoryRepository
 from app.modules.agent import AgentBrain
 from app.modules.avatar import RuleBasedAvatarController
 from app.modules.llm import GLMProvider, LLMService
-from app.modules.memory.service import MemoryService
-from app.modules.memory.provider import InMemoryMemoryProvider
 from app.modules.memory.rule_extractor import (
     RuleBasedMemoryExtractor,
 )
@@ -183,7 +184,7 @@ def build_runtime(
         agent_brain = AgentBrain(llm_service)
 
     # Memory
-    memory_store = SQLiteMemoryStore(
+    memory_store = SQLiteMemoryRepository(
         settings.memory_database_path
     )
 
@@ -191,9 +192,10 @@ def build_runtime(
         memory_store
     )
 
-    memory = InMemoryMemoryProvider(
+    memory = AgentMemoryProvider(
         memory_service
     )
+    memory_intelligence = MemoryIntelligenceService(memory_service)
 
     # Conversation history
     conversation_store = SQLiteConversationStore(
@@ -308,6 +310,7 @@ def build_runtime(
         agent_brain=agent_brain,
         conversation=conversation,
         avatar_controller=avatar_controller,
+        memory_intelligence=memory_intelligence,
     )
 
     # Agent
