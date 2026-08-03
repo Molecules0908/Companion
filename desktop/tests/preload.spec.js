@@ -168,7 +168,7 @@ describe('Electron preload bridge', () => {
 
     exposed.companion.voice.synthesize('hello')
 
-    expect(ipcRenderer.invoke).toHaveBeenCalledWith('voice-synthesize', 'hello')
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith('voice:synthesize', 'hello')
     expect(exposed.companion.voice.serverUrl).toBeUndefined()
     expect(exposed.companion.voice.fetch).toBeUndefined()
   })

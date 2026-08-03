@@ -596,7 +596,7 @@ async def test_reason_without_avatar_controller_keeps_bound_default():
 
 
 @pytest.mark.anyio
-async def test_reason_propagates_avatar_controller_exception():
+async def test_reason_avatar_controller_exception_is_fail_open():
     error = RuntimeError("avatar failed")
     controller = MockAvatarController(
         AvatarState.default(),
@@ -607,10 +607,9 @@ async def test_reason_propagates_avatar_controller_exception():
         avatar_controller=controller,
     )
 
-    with pytest.raises(RuntimeError) as exc_info:
-        await orchestrator.reason(make_state())
+    decision = await orchestrator.reason(make_state())
 
-    assert exc_info.value is error
+    assert decision == FinalAnswer(response="Done")
 
 
 @pytest.mark.anyio

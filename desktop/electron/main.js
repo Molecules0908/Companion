@@ -17,7 +17,7 @@ import { createAvatarRuntimeBridge } from './avatar_runtime_bridge.js'
 import { createTrayController } from './tray_controller.js'
 import { createWindowController } from './window_controller.js'
 import { createWindowStateStore } from './window_state_store.js'
-import { createVoiceServerClient } from './voice_server_client.js'
+import { createVoiceServerClient, isPcmWav } from './voice_server_client.js'
 import { createVoiceServerManager } from './voice_server_manager.js'
 
 
@@ -39,6 +39,7 @@ let windowController = createWindowController({
 })
 
 const DEFAULT_MAX_VOICE_AUDIO_BYTES = 25 * 1024 * 1024
+const DEFAULT_MAX_TTS_TEXT_LENGTH = 4_000
 
 
 export function createWindowOptions() {
@@ -117,6 +118,7 @@ export function registerVoiceHandlers({
   voiceClient,
   getAuthorizedSender = () => mainWindow?.webContents,
   maxAudioBytes = DEFAULT_MAX_VOICE_AUDIO_BYTES,
+  maxTtsTextLength = DEFAULT_MAX_TTS_TEXT_LENGTH,
 }) {
   ipc.handle('voice:transcribe', async (event, audio) => {
     if (event.sender !== getAuthorizedSender()) {
@@ -125,9 +127,35 @@ export function registerVoiceHandlers({
     validateVoiceAudioPayload(audio, maxAudioBytes)
     return voiceClient.transcribe(audio)
   })
-  ipc.handle('voice-synthesize', async (_event, text) => (
-    voiceClient.synthesize(text)
-  ))
+  ipc.handle('voice:synthesize', async (event, text) => {
+    if (event.sender !== getAuthorizedSender()) {
+      throw new Error('Unauthorized Voice synthesis request')
+    }
+    validateVoiceSynthesisText(text, maxTtsTextLength)
+    const audioSource = await voiceClient.synthesize(text.trim())
+    validateVoiceSynthesisResult(audioSource)
+    return audioSource
+  })
+}
+
+export function validateVoiceSynthesisText(text, maxLength) {
+  if (typeof text !== 'string' || text.trim().length === 0) {
+    throw new TypeError('Voice synthesis requires non-empty text')
+  }
+  if (text.length > maxLength) {
+    throw new RangeError(`Voice synthesis text exceeds ${maxLength} characters`)
+  }
+}
+
+export function validateVoiceSynthesisResult(audioSource) {
+  const prefix = 'data:audio/wav;base64,'
+  if (typeof audioSource !== 'string' || !audioSource.startsWith(prefix)) {
+    throw new TypeError('Voice Server returned invalid TTS audio')
+  }
+  const bytes = Buffer.from(audioSource.slice(prefix.length), 'base64')
+  if (!isPcmWav(bytes)) {
+    throw new TypeError('Voice Server returned invalid TTS audio')
+  }
 }
 
 export function validateVoiceAudioPayload(audio, maxAudioBytes) {

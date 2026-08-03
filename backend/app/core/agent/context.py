@@ -6,6 +6,10 @@ from app.core.task.models import Task
 from app.core.conversation.models import ConversationMessage
 from app.core.emotion import EmotionState
 from app.core.knowledge import KnowledgeChunk
+from app.modules.personality.context import PersonalityContext
+from app.modules.relationship.context import RelationshipContext
+from app.modules.emotion.context import EmotionContext
+from app.core.avatar import AvatarState
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -16,11 +20,13 @@ class AgentContext:
     conversation_id: str
     message: str
     memories: list[str]
-    personality: object | None
-    emotion: object | None
+    personality: PersonalityContext | None
+    emotion: EmotionContext | object | None
     tools: list[ToolDefinition]
     observations: list[ToolResult]
     tasks: list[Task] = field(default_factory=list)
+    relationship: RelationshipContext | None = None
+    avatar_state: AvatarState | None = None
     conversation_history: list[ConversationMessage] = field(
         default_factory=list
     )

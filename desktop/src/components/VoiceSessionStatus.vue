@@ -4,6 +4,10 @@ defineProps({
     type: Object,
     required: true,
   },
+  outputError: {
+    type: String,
+    default: '',
+  },
 })
 </script>
 
@@ -28,6 +32,13 @@ defineProps({
       data-testid="voice-error"
     >
       {{ session.error }}
+    </p>
+    <p
+      v-if="outputError"
+      class="voice-session-status__error"
+      data-testid="voice-output-error"
+    >
+      {{ outputError }}
     </p>
   </section>
 </template>

@@ -1,9 +1,11 @@
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+import sqlite3
 
 import pytest
 
 from app.core.companion import CompanionProfile
+from app.core.companion.personality import PersonalityTraits, SpeakingStyle
 from app.modules.companion.sqlite_store import (
     SQLiteCompanionStore,
 )
@@ -79,3 +81,55 @@ def test_get_default_returns_none_for_empty_store(tmp_path):
     )
 
     assert store.get_default() is None
+
+
+def test_sqlite_store_round_trips_v079_personality_fields(tmp_path):
+    store = SQLiteCompanionStore(tmp_path / "companion.db")
+    profile = CompanionProfile(
+        name="Companion",
+        personality="warm companion",
+        speaking_style="friendly",
+        identity="A reliable long-term companion",
+        traits=PersonalityTraits(warmth=0.9, humor=0.6),
+        style=SpeakingStyle(
+            tone="caring",
+            response_length="short",
+            emoji_usage="none",
+            formality=0.2,
+        ),
+        behavior_rules=("Be honest",),
+        preferences=("Use concise replies",),
+    )
+
+    store.save(profile)
+
+    assert SQLiteCompanionStore(store.database_path).get(profile.companion_id) == profile
+
+
+def test_sqlite_store_migrates_old_profile_with_defaults(tmp_path):
+    path = tmp_path / "legacy-companion.db"
+    now = datetime.now(UTC).isoformat()
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            """
+            CREATE TABLE companion_profiles (
+                companion_id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                personality TEXT NOT NULL,
+                speaking_style TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            "INSERT INTO companion_profiles VALUES (?, ?, ?, ?, ?, ?)",
+            ("legacy", "Companion", "patient", "warm", now, now),
+        )
+
+    restored = SQLiteCompanionStore(path).get("legacy")
+
+    assert restored is not None
+    assert restored.identity == "温暖可靠的 AI 伙伴"
+    assert restored.traits == PersonalityTraits()
+    assert restored.style == SpeakingStyle(tone="warm")

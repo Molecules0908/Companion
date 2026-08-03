@@ -218,6 +218,19 @@ class RecordingMemoryService:
         return values
 
 
+class RecordingRelationshipService:
+    def __init__(self, events, error=None) -> None:
+        self.events = events
+        self.error = error
+        self.calls = []
+
+    def record_interaction(self, user_id):
+        self.calls.append(user_id)
+        self.events.append(("relationship", user_id))
+        if self.error is not None:
+            raise self.error
+
+
 def _record_lifecycle_transitions(monkeypatch):
     import app.modules.conversation.chat as chat_module
 
@@ -753,3 +766,110 @@ async def test_assistant_save_failure_records_speaking_then_idle(
         AvatarLifecycleState.IDLE,
     ]
     assert get_avatar_lifecycle_context() is None
+
+
+@pytest.mark.anyio
+async def test_successful_chat_records_relationship_once_after_assistant_save():
+    events: list[object] = []
+    profile = CompanionProfile(
+        name="Nova",
+        personality="patient",
+        speaking_style="warm",
+    )
+    relationship = RecordingRelationshipService(events)
+    service = ChatService(
+        RecordingConversationService(events),
+        RecordingAgentController(events=events),
+        RecordingCompanionService(profile, events),
+        profile.companion_id,
+        relationship_service=relationship,
+    )
+
+    result = await service.chat("user-a", "Hello")
+
+    assert result.reply == "agent reply"
+    assert relationship.calls == ["user-a"]
+    assert events[-2:] == [
+        ("save", "assistant"),
+        ("relationship", "user-a"),
+    ]
+
+
+@pytest.mark.anyio
+async def test_agent_failure_does_not_update_relationship():
+    events: list[object] = []
+    profile = CompanionProfile(
+        name="Nova",
+        personality="patient",
+        speaking_style="warm",
+    )
+    relationship = RecordingRelationshipService(events)
+    service = ChatService(
+        RecordingConversationService(events),
+        RecordingAgentController(
+            events=events,
+            error=RuntimeError("agent failed"),
+        ),
+        RecordingCompanionService(profile, events),
+        profile.companion_id,
+        relationship_service=relationship,
+    )
+
+    with pytest.raises(RuntimeError, match="agent failed"):
+        await service.chat("user-a", "Hello")
+
+    assert relationship.calls == []
+
+
+@pytest.mark.anyio
+async def test_assistant_save_failure_does_not_update_relationship():
+    events: list[object] = []
+    profile = CompanionProfile(
+        name="Nova",
+        personality="patient",
+        speaking_style="warm",
+    )
+    relationship = RecordingRelationshipService(events)
+    service = ChatService(
+        RecordingConversationService(
+            events,
+            fail_role="assistant",
+            error=RuntimeError("assistant save failed"),
+        ),
+        RecordingAgentController(events=events),
+        RecordingCompanionService(profile, events),
+        profile.companion_id,
+        relationship_service=relationship,
+    )
+
+    with pytest.raises(RuntimeError, match="assistant save failed"):
+        await service.chat("user-a", "Hello")
+
+    assert relationship.calls == []
+
+
+@pytest.mark.anyio
+async def test_relationship_update_failure_is_logged_and_chat_succeeds(caplog):
+    events: list[object] = []
+    profile = CompanionProfile(
+        name="Nova",
+        personality="patient",
+        speaking_style="warm",
+    )
+    relationship = RecordingRelationshipService(
+        events,
+        error=RuntimeError("relationship write failed"),
+    )
+    service = ChatService(
+        RecordingConversationService(events),
+        RecordingAgentController(events=events),
+        RecordingCompanionService(profile, events),
+        profile.companion_id,
+        relationship_service=relationship,
+    )
+
+    result = await service.chat("user-a", "Hello")
+
+    assert result.reply == "agent reply"
+    assert relationship.calls == ["user-a"]
+    assert "Relationship update failed for user user-a" in caplog.text

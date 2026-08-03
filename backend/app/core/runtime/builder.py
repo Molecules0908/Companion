@@ -1,4 +1,5 @@
 from pathlib import Path
+import logging
 
 from app.core.config.settings import Settings, get_settings
 from app.core.action.simple import SimpleActionResolver
@@ -24,6 +25,11 @@ from app.memory.service import MemoryService
 from app.memory.sqlite_repository import SQLiteMemoryRepository
 from app.modules.agent import AgentBrain
 from app.modules.avatar import RuleBasedAvatarController
+from app.modules.avatar.expression_policy import RuleBasedExpressionPolicy
+from app.modules.avatar.profile import AvatarProfile
+from app.modules.avatar.provider import AvatarProvider
+from app.modules.avatar.service import AvatarService
+from app.modules.avatar.sqlite_repository import SQLiteAvatarRepository
 from app.modules.llm import GLMProvider, LLMService
 from app.modules.memory.rule_extractor import (
     RuleBasedMemoryExtractor,
@@ -43,12 +49,17 @@ from app.modules.companion.sqlite_store import (
 from app.modules.planning.bridge import PlanTaskBridge
 
 from app.modules.personality.loader import PersonalityLoader
-from app.modules.personality.service import PersonalityService
 from app.modules.personality.provider import PersonalityProvider
+from app.modules.relationship.provider import RelationshipProvider
+from app.modules.relationship.service import RelationshipService
+from app.modules.relationship.sqlite_repository import (
+    SQLiteRelationshipRepository,
+)
 
-from app.modules.emotion.state import EmotionState
 from app.modules.emotion.service import EmotionService
 from app.modules.emotion.provider import EmotionProvider
+from app.modules.emotion.policy import RuleBasedEmotionPolicy
+from app.modules.emotion.sqlite_repository import SQLiteEmotionRepository
 from app.modules.emotion.rule_detector import (
     RuleBasedEmotionDetector,
 )
@@ -63,6 +74,9 @@ from app.plugins.tools.task import (
 from app.modules.task.service import TaskService
 from app.modules.task.progress import TaskProgressService
 from app.modules.task.sqlite_store import SQLiteTaskStore
+
+
+logger = logging.getLogger(__name__)
 
 
 class DummyOutput:
@@ -95,6 +109,10 @@ def build_chat_service(
     *,
     memory_service: MemoryService | None = None,
     conversation_service: ConversationService | None = None,
+    relationship_database_path: str | Path | None = None,
+    emotion_database_path: str | Path | None = None,
+    avatar_database_path: str | Path | None = None,
+    avatar_id: str = "default",
 ) -> ChatService:
     """Build ChatService around an existing AgentController."""
 
@@ -109,6 +127,29 @@ def build_chat_service(
         companion_database_path
     )
     companion_service = CompanionService(companion_store)
+    relationship_service = (
+        RelationshipService(
+            SQLiteRelationshipRepository(relationship_database_path)
+        )
+        if relationship_database_path is not None
+        else None
+    )
+    companion_emotion_service = None
+    if emotion_database_path is not None:
+        try:
+            companion_emotion_service = EmotionService(
+                SQLiteEmotionRepository(emotion_database_path)
+            )
+        except Exception:
+            logger.exception("Companion emotion persistence is unavailable")
+    avatar_service = None
+    if avatar_database_path is not None:
+        try:
+            avatar_service = AvatarService(
+                SQLiteAvatarRepository(avatar_database_path)
+            )
+        except Exception:
+            logger.exception("Avatar persistence is unavailable")
     profile = companion_store.get_default()
     if profile is None:
         legacy = PersonalityLoader(
@@ -131,6 +172,10 @@ def build_chat_service(
         ),
         memory_service=memory_service,
         emotion_detector=RuleBasedEmotionDetector(),
+        relationship_service=relationship_service,
+        companion_emotion_service=companion_emotion_service,
+        avatar_id=avatar_id,
+        avatar_service=avatar_service,
     )
 
 
@@ -193,33 +238,64 @@ def build_runtime(
     )
 
     # Personality
-    personality_loader = PersonalityLoader(
-        "app/core/config/personality.json"
+    companion_store = SQLiteCompanionStore(
+        settings.companion_database_path
     )
+    companion_service = CompanionService(companion_store)
+    if companion_service.get_default_profile() is None:
+        legacy = PersonalityLoader(
+            "app/core/config/personality.json"
+        ).load()
+        companion_service.create_companion(
+            legacy.name,
+            ", ".join(legacy.traits),
+            legacy.style,
+        )
+    personality = PersonalityProvider(companion_service)
 
-    profile = personality_loader.load()
-
-    personality_service = PersonalityService(
-        profile
+    # Relationship
+    relationship_store = SQLiteRelationshipRepository(
+        settings.relationship_database_path
     )
-
-    personality = PersonalityProvider(
-        personality_service
-    )
+    relationship = RelationshipProvider(relationship_store)
 
     # Emotion
-    emotion_state = EmotionState(
-        current="neutral",
-        intensity=0.0,
-    )
+    emotion = None
+    emotion_policy = None
+    try:
+        emotion_store = SQLiteEmotionRepository(
+            settings.emotion_database_path
+        )
+        emotion = EmotionProvider(emotion_store)
+        emotion_policy = RuleBasedEmotionPolicy()
+    except Exception:
+        logger.exception("Companion emotion persistence is unavailable")
 
-    emotion_service = EmotionService(
-        emotion_state
-    )
-
-    emotion = EmotionProvider(
-        emotion_service
-    )
+    # Avatar
+    avatar = None
+    expression_policy = None
+    try:
+        avatar_store = SQLiteAvatarRepository(settings.avatar_database_path)
+        if avatar_store.get_profile(settings.avatar_id) is None:
+            avatar_store.save_profile(
+                AvatarProfile(
+                    avatar_id=settings.avatar_id,
+                    name="Companion",
+                    avatar_type="sprite-2d",
+                    asset_reference="desktop-default",
+                    expression_set=(
+                        "idle", "happy", "concerned", "thinking"
+                    ),
+                    animation_set=(
+                        "idle", "talking", "listening", "thinking",
+                        "celebrating",
+                    ),
+                )
+            )
+        avatar = AvatarProvider(avatar_store)
+        expression_policy = RuleBasedExpressionPolicy()
+    except Exception:
+        logger.exception("Avatar persistence is unavailable")
 
     # Output
     output = DummyOutput()
@@ -277,7 +353,12 @@ def build_runtime(
     orchestrator = ConversationOrchestrator(
         memory=memory,
         personality=personality,
+        relationship=relationship,
         emotion=emotion,
+        emotion_policy=emotion_policy,
+        avatar=avatar,
+        expression_policy=expression_policy,
+        avatar_id=settings.avatar_id,
         llm=llm,
         output=output,
         tool_definitions=tool_registry.list_definitions,

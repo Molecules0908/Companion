@@ -6,6 +6,33 @@ function normalizeBaseUrl(baseUrl) {
   return baseUrl.replace(/\/+$/, '')
 }
 
+export function isPcmWav(bytes) {
+  if (
+    bytes.length < 44
+    || bytes.subarray(0, 4).toString('ascii') !== 'RIFF'
+    || bytes.subarray(8, 12).toString('ascii') !== 'WAVE'
+  ) {
+    return false
+  }
+
+  let offset = 12
+  let hasPcmFormat = false
+  let hasAudioData = false
+  while (offset + 8 <= bytes.length) {
+    const chunkId = bytes.subarray(offset, offset + 4).toString('ascii')
+    const chunkSize = bytes.readUInt32LE(offset + 4)
+    const chunkStart = offset + 8
+    const chunkEnd = chunkStart + chunkSize
+    if (chunkEnd > bytes.length) return false
+    if (chunkId === 'fmt ' && chunkSize >= 16) {
+      hasPcmFormat = bytes.readUInt16LE(chunkStart) === 1
+    }
+    if (chunkId === 'data' && chunkSize > 0) hasAudioData = true
+    offset = chunkEnd + (chunkSize % 2)
+  }
+  return hasPcmFormat && hasAudioData
+}
+
 
 export function createVoiceServerClient({
   baseUrl = process.env.COMPANION_VOICE_SERVER_URL || DEFAULT_BASE_URL,
@@ -80,6 +107,9 @@ export function createVoiceServerClient({
         throw new Error('Voice Server returned an invalid TTS response')
       }
       const bytes = Buffer.from(await response.arrayBuffer())
+      if (!isPcmWav(bytes)) {
+        throw new Error('Voice Server returned invalid WAV audio')
+      }
       return `data:${contentType};base64,${bytes.toString('base64')}`
     },
   })

@@ -1,24 +1,12 @@
+from app.modules.emotion.repository import EmotionRepository
 from app.modules.emotion.state import EmotionState
-from app.modules.emotion.service import EmotionService
 
 
 class EmotionProvider:
-    """
-    Adapter between emotion system
-    and conversation runtime.
-    """
+    """Read-only Runtime access to per-user Companion emotion."""
 
-    def __init__(
-        self,
-        service: EmotionService,
-    ):
-        self.service = service
+    def __init__(self, repository: EmotionRepository) -> None:
+        self._repository = repository
 
-    def get_state(
-        self,
-    ) -> EmotionState:
-        """
-        Retrieve current emotion state.
-        """
-
-        return self.service.get_state()
+    def get_emotion(self, user_id: str) -> EmotionState | None:
+        return self._repository.get(user_id)

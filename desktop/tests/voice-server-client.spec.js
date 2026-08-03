@@ -3,6 +3,25 @@ import { describe, expect, it, vi } from 'vitest'
 import { createVoiceServerClient } from '../electron/voice_server_client.js'
 
 
+function createPcmWav() {
+  const bytes = Buffer.alloc(46)
+  bytes.write('RIFF', 0)
+  bytes.writeUInt32LE(38, 4)
+  bytes.write('WAVE', 8)
+  bytes.write('fmt ', 12)
+  bytes.writeUInt32LE(16, 16)
+  bytes.writeUInt16LE(1, 20)
+  bytes.writeUInt16LE(1, 22)
+  bytes.writeUInt32LE(16_000, 24)
+  bytes.writeUInt32LE(32_000, 28)
+  bytes.writeUInt16LE(2, 32)
+  bytes.writeUInt16LE(16, 34)
+  bytes.write('data', 36)
+  bytes.writeUInt32LE(2, 40)
+  return bytes
+}
+
+
 describe('VoiceServerClient', () => {
   it('validates the v0.64 health contract', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({
@@ -53,15 +72,15 @@ describe('VoiceServerClient', () => {
 
   it('posts text and converts the audio response to a data URL', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(new Response(
-      new Uint8Array([82, 73, 70, 70]),
+      createPcmWav(),
       { status: 200, headers: { 'content-type': 'audio/wav' } },
     ))
     const client = createVoiceServerClient({
       baseUrl: 'http://voice.local', fetchImpl,
     })
 
-    await expect(client.synthesize('hello')).resolves.toBe(
-      'data:audio/wav;base64,UklGRg==',
+    await expect(client.synthesize('hello')).resolves.toMatch(
+      /^data:audio\/wav;base64,/,
     )
     const [url, options] = fetchImpl.mock.calls[0]
     expect(url).toBe('http://voice.local/tts')
@@ -108,6 +127,19 @@ describe('VoiceServerClient', () => {
 
     await expect(client.synthesize('hello')).rejects.toThrow(
       'Voice Server returned an invalid TTS response',
+    )
+  })
+
+  it('rejects an audio response without WAV bytes', async () => {
+    const client = createVoiceServerClient({
+      fetchImpl: vi.fn().mockResolvedValue(new Response(
+        new TextEncoder().encode('RIFFjunk'), {
+        status: 200, headers: { 'content-type': 'audio/wav' },
+      })),
+    })
+
+    await expect(client.synthesize('hello')).rejects.toThrow(
+      'Voice Server returned invalid WAV audio',
     )
   })
 

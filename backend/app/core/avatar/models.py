@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 
 
 _STATUSES = {
@@ -14,6 +15,11 @@ _EXPRESSIONS = {
     "sad",
     "concerned",
     "excited",
+    "idle",
+    "curious",
+    "thinking",
+    "surprised",
+    "sleepy",
 }
 _ACTIONS = {
     "none",
@@ -21,7 +27,16 @@ _ACTIONS = {
     "blink",
     "nod",
     "shake",
+    "talking",
+    "listening",
+    "thinking",
+    "celebrating",
 }
+_VISIBILITIES = {"visible", "hidden"}
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -29,6 +44,9 @@ class AvatarState:
     status: str
     expression: str
     action: str
+    avatar_id: str = "default"
+    visibility: str = "visible"
+    updated_at: datetime = field(default_factory=_utc_now, compare=False)
 
     def __post_init__(self) -> None:
         if self.status not in _STATUSES:
@@ -44,11 +62,28 @@ class AvatarState:
             raise ValueError(
                 f"Unsupported avatar action: {self.action}"
             )
+        if not isinstance(self.avatar_id, str) or not self.avatar_id.strip():
+            raise ValueError("avatar_id must be non-empty text")
+        if self.visibility not in _VISIBILITIES:
+            raise ValueError(f"Unsupported avatar visibility: {self.visibility}")
+        if self.updated_at.tzinfo is None:
+            raise ValueError("updated_at must be timezone-aware")
+        object.__setattr__(self, "avatar_id", self.avatar_id.strip())
+        object.__setattr__(self, "updated_at", self.updated_at.astimezone(UTC))
+
+    @property
+    def current_expression(self) -> str:
+        return self.expression
+
+    @property
+    def current_animation(self) -> str:
+        return self.action
 
     @classmethod
-    def default(cls) -> "AvatarState":
+    def default(cls, *, avatar_id: str = "default") -> "AvatarState":
         return cls(
             status="idle",
             expression="neutral",
             action="none",
+            avatar_id=avatar_id,
         )

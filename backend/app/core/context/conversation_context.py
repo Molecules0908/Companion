@@ -1,7 +1,9 @@
 from dataclasses import dataclass, field
 
-from app.modules.personality.profile import PersonalityProfile
-from app.modules.emotion.state import EmotionState
+from app.modules.personality.context import PersonalityContext
+from app.modules.relationship.context import RelationshipContext
+from app.modules.emotion.context import EmotionContext
+from app.core.avatar import AvatarState
 
 
 @dataclass
@@ -21,9 +23,13 @@ class ConversationContext:
         default_factory=list
     )
 
-    personality: PersonalityProfile | None = None
+    personality: PersonalityContext | None = None
 
-    emotion: EmotionState | None = None
+    relationship: RelationshipContext | None = None
+
+    emotion: EmotionContext | None = None
+
+    avatar_state: AvatarState | None = None
 
     metadata: dict[str, str] = field(
         default_factory=dict

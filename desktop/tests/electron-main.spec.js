@@ -32,6 +32,25 @@ import {
 import { createAvatarRuntimeBridge } from '../electron/avatar_runtime_bridge.js'
 
 
+function createPcmWavDataUrl() {
+  const bytes = Buffer.alloc(46)
+  bytes.write('RIFF', 0)
+  bytes.writeUInt32LE(38, 4)
+  bytes.write('WAVE', 8)
+  bytes.write('fmt ', 12)
+  bytes.writeUInt32LE(16, 16)
+  bytes.writeUInt16LE(1, 20)
+  bytes.writeUInt16LE(1, 22)
+  bytes.writeUInt32LE(16_000, 24)
+  bytes.writeUInt32LE(32_000, 28)
+  bytes.writeUInt16LE(2, 32)
+  bytes.writeUInt16LE(16, 34)
+  bytes.write('data', 36)
+  bytes.writeUInt32LE(2, 40)
+  return `data:audio/wav;base64,${bytes.toString('base64')}`
+}
+
+
 describe('Electron main process', () => {
   it('starts the managed Voice Server with production FunASR defaults', () => {
     const spawnProcess = vi.fn(() => ({ pid: 1234 }))
@@ -223,21 +242,60 @@ describe('Electron main process', () => {
     }
     const voiceClient = {
       transcribe: vi.fn().mockResolvedValue('hello'),
-      synthesize: vi.fn().mockResolvedValue('data:audio/wav;base64,UklGRg=='),
+      synthesize: vi.fn().mockResolvedValue(createPcmWavDataUrl()),
     }
-    registerVoiceHandlers({ ipc, voiceClient })
+    const authorizedSender = { id: 1 }
+    registerVoiceHandlers({
+      ipc,
+      voiceClient,
+      getAuthorizedSender: () => authorizedSender,
+    })
     const audio = {
       bytes: new Uint8Array([1]),
       contentType: 'audio/webm',
       filename: 'recording.webm',
     }
 
-    await expect(handlers.get('voice:transcribe')({}, audio)).resolves.toBe('hello')
-    await expect(handlers.get('voice-synthesize')({}, 'reply')).resolves.toContain(
+    await expect(handlers.get('voice:transcribe')(
+      { sender: authorizedSender },
+      audio,
+    )).resolves.toBe('hello')
+    await expect(handlers.get('voice:synthesize')(
+      { sender: authorizedSender },
+      'reply',
+    )).resolves.toContain(
       'data:audio/wav',
     )
     expect(voiceClient.transcribe).toHaveBeenCalledWith(audio)
     expect(voiceClient.synthesize).toHaveBeenCalledWith('reply')
+  })
+
+  it('rejects unauthorized, blank, oversized, and malformed TTS IPC', async () => {
+    const handlers = new Map()
+    const ipc = {
+      handle: vi.fn((channel, callback) => handlers.set(channel, callback)),
+    }
+    const authorizedSender = { id: 1 }
+    const voiceClient = {
+      transcribe: vi.fn(),
+      synthesize: vi.fn().mockResolvedValue('not-audio'),
+    }
+    registerVoiceHandlers({
+      ipc,
+      voiceClient,
+      getAuthorizedSender: () => authorizedSender,
+      maxTtsTextLength: 5,
+    })
+    const synthesize = handlers.get('voice:synthesize')
+
+    await expect(synthesize({ sender: { id: 2 } }, 'hello'))
+      .rejects.toThrow('Unauthorized Voice synthesis request')
+    await expect(synthesize({ sender: authorizedSender }, '   '))
+      .rejects.toThrow('non-empty text')
+    await expect(synthesize({ sender: authorizedSender }, '123456'))
+      .rejects.toThrow('exceeds 5 characters')
+    await expect(synthesize({ sender: authorizedSender }, 'hello'))
+      .rejects.toThrow('invalid TTS audio')
   })
 
   it('rejects unauthorized and invalid voice transcription payloads', async () => {

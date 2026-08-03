@@ -70,6 +70,7 @@ def test_service_updates_immutable_profile_snapshot():
     assert updated.name == "Nova"
     assert updated.personality == "patient, curious"
     assert updated.speaking_style == "concise"
+    assert updated.style.tone == "concise"
     assert store.updated == [updated]
 
 

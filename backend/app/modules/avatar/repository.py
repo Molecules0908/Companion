@@ -1,0 +1,19 @@
+from collections.abc import Callable
+from typing import Protocol
+
+from app.core.avatar import AvatarState
+from app.modules.avatar.profile import AvatarProfile
+
+
+class AvatarRepository(Protocol):
+    def get_profile(self, avatar_id: str) -> AvatarProfile | None: ...
+    def save_profile(self, profile: AvatarProfile) -> None: ...
+    def get_state(self, avatar_id: str) -> AvatarState | None: ...
+    def save_state(self, state: AvatarState) -> None: ...
+    def update_state(self, state: AvatarState) -> None: ...
+    def mutate_state(
+        self,
+        avatar_id: str,
+        transition: Callable[[AvatarState | None], AvatarState],
+    ) -> AvatarState: ...
+

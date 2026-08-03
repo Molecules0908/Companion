@@ -44,6 +44,16 @@ class Settings:
     # Companion persistence
     companion_database_path: str = "data/companion.db"
 
+    # Relationship persistence
+    relationship_database_path: str = "data/relationship.db"
+
+    # Companion emotion persistence
+    emotion_database_path: str = "data/emotion.db"
+
+    # Avatar persistence and active Avatar selection
+    avatar_database_path: str = "data/avatar.db"
+    avatar_id: str = "default"
+
     # Vision persistence
     vision_database_path: str = "data/vision.db"
 
@@ -100,6 +110,19 @@ def get_settings() -> Settings:
             "COMPANION_DATABASE_PATH",
             "data/companion.db",
         ),
+        relationship_database_path=os.getenv(
+            "RELATIONSHIP_DATABASE_PATH",
+            "data/relationship.db",
+        ),
+        emotion_database_path=os.getenv(
+            "EMOTION_DATABASE_PATH",
+            "data/emotion.db",
+        ),
+        avatar_database_path=os.getenv(
+            "AVATAR_DATABASE_PATH",
+            "data/avatar.db",
+        ),
+        avatar_id=os.getenv("AVATAR_ID", "default"),
         vision_database_path=os.getenv(
             "VISION_DATABASE_PATH",
             "data/vision.db",
