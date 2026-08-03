@@ -149,7 +149,10 @@ class ConversationOrchestrator:
 
         context.memories = memories
 
-        if self.personality:
+        companion_context = get_companion_execution_context()
+        if companion_context is not None:
+            context.personality = companion_context.profile
+        elif self.personality:
             context.personality = (
                 self.personality.get_profile()
             )
@@ -199,6 +202,14 @@ class ConversationOrchestrator:
                 else None
             )
         )
+        personality_context = (
+            self.personality.build_context(personality)
+            if (
+                self.personality is not None
+                and hasattr(self.personality, "build_context")
+            )
+            else ""
+        )
         emotion = (
             self.emotion.get_state()
             if self.emotion
@@ -233,6 +244,7 @@ class ConversationOrchestrator:
             message=state.user_message,
             memories=memories,
             personality=personality,
+            personality_context=personality_context,
             emotion=emotion,
             tools=definitions,
             observations=list(state.tool_results),
@@ -271,10 +283,22 @@ class ConversationOrchestrator:
 
         if context.personality:
             personality_text = (
-                f"Name: {context.personality.name}\n"
-                f"Style: {context.personality.style}\n"
-                f"Traits: "
-                f"{', '.join(context.personality.traits)}"
+                self.personality.build_context(
+                    context.personality
+                )
+                if (
+                    self.personality is not None
+                    and hasattr(
+                        self.personality,
+                        "build_context",
+                    )
+                )
+                else (
+                    f"Name: {context.personality.name}\n"
+                    f"Style: {context.personality.style}\n"
+                    f"Traits: "
+                    f"{', '.join(context.personality.traits)}"
+                )
             )
 
         emotion_text = ""

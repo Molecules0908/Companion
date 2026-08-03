@@ -8,7 +8,10 @@ def build_prompt_context(
 ) -> str:
     """Format agent context in a stable section order."""
 
-    personality = _format_personality(context.personality)
+    personality = (
+        context.personality_context
+        or _format_personality(context.personality)
+    )
     emotion = _format_emotion(context.emotion)
     user_emotion_section = _format_user_emotion(context)
     memory_section = (

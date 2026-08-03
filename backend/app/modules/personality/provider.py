@@ -1,4 +1,4 @@
-from app.modules.personality.profile import PersonalityProfile
+from app.core.companion import CompanionProfile
 from app.modules.personality.service import PersonalityService
 
 
@@ -16,9 +16,15 @@ class PersonalityProvider:
 
     def get_profile(
         self,
-    ) -> PersonalityProfile:
+    ) -> CompanionProfile:
         """
         Retrieve current personality.
         """
 
         return self.service.get_profile()
+
+    def build_context(
+        self,
+        profile: CompanionProfile | None = None,
+    ) -> str:
+        return self.service.build_personality_context(profile)

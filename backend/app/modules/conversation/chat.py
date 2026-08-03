@@ -28,6 +28,7 @@ from app.core.emotion import EmotionDetector, EmotionState
 from app.modules.companion.service import CompanionService
 from app.modules.conversation.service import ConversationService
 from app.modules.memory.service import MemoryService
+from app.modules.personality.service import PersonalityService
 
 
 logger = logging.getLogger(__name__)
@@ -46,6 +47,7 @@ class ChatService:
         memory_extractor: MemoryExtractor | None = None,
         memory_service: MemoryService | None = None,
         emotion_detector: EmotionDetector | None = None,
+        personality_service: PersonalityService | None = None,
     ) -> None:
         self.conversation_service = conversation_service
         self.agent_controller = agent_controller
@@ -54,6 +56,7 @@ class ChatService:
         self.memory_extractor = memory_extractor
         self.memory_service = memory_service
         self.emotion_detector = emotion_detector
+        self.personality_service = personality_service
 
     async def chat(
         self,
@@ -90,8 +93,12 @@ class ChatService:
                 user_id,
                 message,
             )
-            profile = self.companion_service.get_companion(
-                self.companion_id
+            profile = (
+                self.personality_service.get_personality()
+                if self.personality_service is not None
+                else self.companion_service.get_companion(
+                    self.companion_id
+                )
             )
             companion_token = bind_companion_execution_context(
                 CompanionExecutionContext(profile=profile)

@@ -20,6 +20,7 @@ class AgentContext:
     emotion: object | None
     tools: list[ToolDefinition]
     observations: list[ToolResult]
+    personality_context: str = ""
     tasks: list[Task] = field(default_factory=list)
     conversation_history: list[ConversationMessage] = field(
         default_factory=list

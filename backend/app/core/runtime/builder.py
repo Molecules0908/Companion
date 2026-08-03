@@ -41,7 +41,6 @@ from app.modules.companion.sqlite_store import (
 )
 from app.modules.planning.bridge import PlanTaskBridge
 
-from app.modules.personality.loader import PersonalityLoader
 from app.modules.personality.service import PersonalityService
 from app.modules.personality.provider import PersonalityProvider
 
@@ -78,6 +77,24 @@ class DummyOutput:
         pass
 
 
+def _get_or_create_default_companion(
+    companion_store: SQLiteCompanionStore,
+    companion_service: CompanionService,
+):
+    profile = companion_store.get_default()
+    if profile is not None:
+        return profile
+    return companion_service.create_companion(
+        "Companion",
+        "patient, friendly",
+        "warm",
+        description="温暖可靠的AI伙伴",
+        tone="warm",
+        traits=("friendly", "patient", "supportive"),
+        communication_style="像长期陪伴用户的伙伴一样交流。",
+    )
+
+
 def build_tool_provider() -> ToolProvider:
     """Build an independently usable tool provider."""
 
@@ -108,16 +125,14 @@ def build_chat_service(
         companion_database_path
     )
     companion_service = CompanionService(companion_store)
-    profile = companion_store.get_default()
-    if profile is None:
-        legacy = PersonalityLoader(
-            "app/core/config/personality.json"
-        ).load()
-        profile = companion_service.create_companion(
-            legacy.name,
-            ", ".join(legacy.traits),
-            legacy.style,
-        )
+    profile = _get_or_create_default_companion(
+        companion_store,
+        companion_service,
+    )
+    personality_service = PersonalityService(
+        companion_service,
+        profile.companion_id,
+    )
     return ChatService(
         conversation_service,
         agent_controller,
@@ -130,6 +145,7 @@ def build_chat_service(
         ),
         memory_service=memory_service,
         emotion_detector=RuleBasedEmotionDetector(),
+        personality_service=personality_service,
     )
 
 
@@ -191,14 +207,17 @@ def build_runtime(
     )
 
     # Personality
-    personality_loader = PersonalityLoader(
-        "app/core/config/personality.json"
+    companion_store = SQLiteCompanionStore(
+        settings.companion_database_path
     )
-
-    profile = personality_loader.load()
-
+    companion_service = CompanionService(companion_store)
+    companion_profile = _get_or_create_default_companion(
+        companion_store,
+        companion_service,
+    )
     personality_service = PersonalityService(
-        profile
+        companion_service,
+        companion_profile.companion_id,
     )
 
     personality = PersonalityProvider(

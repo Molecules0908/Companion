@@ -1,4 +1,5 @@
 import sqlite3
+import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -28,10 +29,14 @@ class SQLiteCompanionStore:
                     name,
                     personality,
                     speaking_style,
+                    description,
+                    tone,
+                    traits,
+                    communication_style,
                     created_at,
                     updated_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 self._values(profile),
             )
@@ -48,6 +53,10 @@ class SQLiteCompanionStore:
                     name,
                     personality,
                     speaking_style,
+                    description,
+                    tone,
+                    traits,
+                    communication_style,
                     created_at,
                     updated_at
                 FROM companion_profiles
@@ -66,6 +75,10 @@ class SQLiteCompanionStore:
                     name,
                     personality,
                     speaking_style,
+                    description,
+                    tone,
+                    traits,
+                    communication_style,
                     created_at,
                     updated_at
                 FROM companion_profiles
@@ -84,6 +97,10 @@ class SQLiteCompanionStore:
                     name = ?,
                     personality = ?,
                     speaking_style = ?,
+                    description = ?,
+                    tone = ?,
+                    traits = ?,
+                    communication_style = ?,
                     updated_at = ?
                 WHERE companion_id = ?
                 """,
@@ -91,6 +108,13 @@ class SQLiteCompanionStore:
                     profile.name,
                     profile.personality,
                     profile.speaking_style,
+                    profile.description,
+                    profile.tone,
+                    json.dumps(
+                        profile.traits,
+                        ensure_ascii=False,
+                    ),
+                    profile.communication_style,
                     self._serialize(profile.updated_at),
                     profile.companion_id,
                 ),
@@ -117,11 +141,73 @@ class SQLiteCompanionStore:
                     name TEXT NOT NULL,
                     personality TEXT NOT NULL,
                     speaking_style TEXT NOT NULL,
+                    description TEXT NOT NULL DEFAULT '',
+                    tone TEXT NOT NULL DEFAULT '',
+                    traits TEXT NOT NULL DEFAULT '[]',
+                    communication_style TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 )
                 """
             )
+            columns = {
+                row["name"]
+                for row in connection.execute(
+                    "PRAGMA table_info(companion_profiles)"
+                ).fetchall()
+            }
+            additions = {
+                "description": "TEXT NOT NULL DEFAULT ''",
+                "tone": "TEXT NOT NULL DEFAULT ''",
+                "traits": "TEXT NOT NULL DEFAULT '[]'",
+                "communication_style": "TEXT NOT NULL DEFAULT ''",
+            }
+            added_columns: set[str] = set()
+            for column, definition in additions.items():
+                if column not in columns:
+                    connection.execute(
+                        f"ALTER TABLE companion_profiles "
+                        f"ADD COLUMN {column} {definition}"
+                    )
+                    added_columns.add(column)
+            legacy_mappings = {
+                "description": "personality",
+                "tone": "speaking_style",
+                "communication_style": "speaking_style",
+            }
+            for target, source in legacy_mappings.items():
+                if target in added_columns:
+                    connection.execute(
+                        f"UPDATE companion_profiles "
+                        f"SET {target} = {source}"
+                    )
+            if "traits" in added_columns:
+                rows = connection.execute(
+                    """
+                    SELECT companion_id, personality
+                    FROM companion_profiles
+                    """
+                ).fetchall()
+                for row in rows:
+                    traits = [
+                        value.strip()
+                        for value in row["personality"].split(",")
+                        if value.strip()
+                    ]
+                    connection.execute(
+                        """
+                        UPDATE companion_profiles
+                        SET traits = ?
+                        WHERE companion_id = ?
+                        """,
+                        (
+                            json.dumps(
+                                traits,
+                                ensure_ascii=False,
+                            ),
+                            row["companion_id"],
+                        ),
+                    )
 
     @classmethod
     def _values(
@@ -133,6 +219,13 @@ class SQLiteCompanionStore:
             profile.name,
             profile.personality,
             profile.speaking_style,
+            profile.description,
+            profile.tone,
+            json.dumps(
+                profile.traits,
+                ensure_ascii=False,
+            ),
+            profile.communication_style,
             cls._serialize(profile.created_at),
             cls._serialize(profile.updated_at),
         )
@@ -151,6 +244,10 @@ class SQLiteCompanionStore:
             name=values["name"],
             personality=values["personality"],
             speaking_style=values["speaking_style"],
+            description=values["description"],
+            tone=values["tone"],
+            traits=tuple(json.loads(values["traits"])),
+            communication_style=values["communication_style"],
             created_at=datetime.fromisoformat(
                 values["created_at"]
             ).astimezone(UTC),
