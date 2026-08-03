@@ -56,6 +56,13 @@ from app.modules.emotion.policy import EmotionPolicy
 from app.modules.emotion.state import EmotionState
 from app.modules.avatar.provider import AvatarProvider
 from app.modules.avatar.expression_policy import ExpressionPolicy
+from app.core.voice import VoiceContext
+from app.core.voice.execution_context import (
+    get_voice_execution_context,
+    set_voice_context,
+)
+from app.modules.voice.profile_provider import VoiceProfileProvider
+from app.modules.voice.style_policy import VoiceStylePolicy
 from app.core.avatar.execution_context import (
     get_avatar_execution_context,
     set_avatar_candidate,
@@ -112,6 +119,9 @@ class ConversationOrchestrator:
         expression_policy: ExpressionPolicy | None = None,
         avatar_id: str = "default",
         avatar_clock: Callable[[], datetime] | None = None,
+        voice: VoiceProfileProvider | None = None,
+        voice_style_policy: VoiceStylePolicy | None = None,
+        voice_id: str = "default",
     ):
         self.memory = memory
         self.llm = llm
@@ -151,6 +161,9 @@ class ConversationOrchestrator:
         self.avatar_clock = avatar_clock or (
             lambda: datetime.now(timezone.utc)
         )
+        self.voice = voice
+        self.voice_style_policy = voice_style_policy
+        self.voice_id = voice_id
 
     def plan(self, goal: str) -> PlanningDecision:
         """Produce a plan through the configured Planner."""
@@ -226,6 +239,7 @@ class ConversationOrchestrator:
             context.message,
         )
         context.avatar_state = self._get_avatar_state()
+        context.voice_context = self._get_voice_context(context.user_id)
 
         prompt = self._build_prompt(
             context
@@ -269,6 +283,7 @@ class ConversationOrchestrator:
             state.user_message,
         )
         avatar_state = self._get_avatar_state()
+        voice_context = self._get_voice_context(state.user_id)
         tasks = (
             self.task_service.list_tasks(state.user_id)
             if self.task_service
@@ -300,6 +315,7 @@ class ConversationOrchestrator:
             personality=personality,
             relationship=relationship,
             avatar_state=avatar_state,
+            voice_context=voice_context,
             emotion=emotion,
             tools=definitions,
             observations=list(state.tool_results),
@@ -459,6 +475,34 @@ class ConversationOrchestrator:
             return candidate
         except Exception:
             logger.exception("Avatar evaluation failed for %s", self.avatar_id)
+            return None
+
+    def _get_voice_context(self, user_id: str) -> VoiceContext | None:
+        if self.voice is None or self.voice_style_policy is None:
+            return None
+        try:
+            request_context = get_voice_execution_context()
+            if request_context is not None:
+                if request_context.user_id != user_id:
+                    raise ValueError("Voice execution context user mismatch")
+                if request_context.voice_context is not None:
+                    return request_context.voice_context
+            profile = self.voice.get_profile(self.voice_id)
+            companion_context = get_companion_execution_context()
+            personality = (
+                companion_context.profile if companion_context is not None else None
+            )
+            emotion_context = get_emotion_execution_context()
+            emotion = emotion_context.candidate if emotion_context is not None else None
+            result = VoiceContext(
+                profile=profile,
+                style=self.voice_style_policy.resolve(personality, profile, emotion),
+            )
+            if request_context is not None:
+                set_voice_context(result)
+            return result
+        except Exception:
+            logger.exception("Voice context evaluation failed for user %s", user_id)
             return None
 
     def _build_prompt(

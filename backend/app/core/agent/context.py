@@ -10,6 +10,7 @@ from app.modules.personality.context import PersonalityContext
 from app.modules.relationship.context import RelationshipContext
 from app.modules.emotion.context import EmotionContext
 from app.core.avatar import AvatarState
+from app.core.voice import VoiceContext
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -27,6 +28,7 @@ class AgentContext:
     tasks: list[Task] = field(default_factory=list)
     relationship: RelationshipContext | None = None
     avatar_state: AvatarState | None = None
+    voice_context: VoiceContext | None = None
     conversation_history: list[ConversationMessage] = field(
         default_factory=list
     )

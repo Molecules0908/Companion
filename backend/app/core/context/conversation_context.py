@@ -4,6 +4,7 @@ from app.modules.personality.context import PersonalityContext
 from app.modules.relationship.context import RelationshipContext
 from app.modules.emotion.context import EmotionContext
 from app.core.avatar import AvatarState
+from app.core.voice import VoiceContext
 
 
 @dataclass
@@ -30,6 +31,8 @@ class ConversationContext:
     emotion: EmotionContext | None = None
 
     avatar_state: AvatarState | None = None
+
+    voice_context: VoiceContext | None = None
 
     metadata: dict[str, str] = field(
         default_factory=dict

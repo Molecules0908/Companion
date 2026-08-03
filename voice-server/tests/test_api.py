@@ -104,6 +104,43 @@ def test_tts_returns_wav_audio() -> None:
     assert response.content.startswith(b"RIFF")
 
 
+def test_tts_passes_optional_voice_profile_and_style_to_provider() -> None:
+    calls = []
+
+    class Provider:
+        async def synthesize(self, text, voice_profile=None, voice_style=None):
+            calls.append((text, voice_profile, voice_style))
+            return b"RIFF"
+
+    from api.tts import get_tts_provider
+    app.dependency_overrides[get_tts_provider] = lambda: Provider()
+    try:
+        response = client.post(
+            "/tts",
+            json={
+                "text": "hello",
+                "voice_profile": {
+                    "voice_id": "v1",
+                    "name": "Companion",
+                    "provider_type": "mock",
+                    "language": "zh-CN",
+                },
+                "voice_style": {
+                    "speaking_rate": 0.7,
+                    "pitch": 0.5,
+                    "emotion_strength": 0.8,
+                    "tone": "bright",
+                },
+            },
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert calls[0][1]["voice_id"] == "v1"
+    assert calls[0][2]["tone"] == "bright"
+
+
 def test_tts_rejects_empty_text() -> None:
     response = client.post("/tts", json={"text": ""})
 

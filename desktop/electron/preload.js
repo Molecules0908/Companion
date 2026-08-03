@@ -22,7 +22,7 @@ const GET_VOICE_DIAGNOSTICS_CHANNEL = 'get-voice-diagnostics'
 const VOICE_DIAGNOSTICS_UPDATED_CHANNEL = 'voice-diagnostics-updated'
 
 function subscribe(channel, callback) {
-  const listener = (_event, message) => callback(message)
+  const listener = (_event, ...args) => callback(...args)
   ipcRenderer.on(channel, listener)
 
   return () => {
@@ -96,8 +96,10 @@ const companionApi = Object.freeze({
   },
   voice: Object.freeze({
     transcribe: transcribeAudio,
-    synthesize(text) {
-      return ipcRenderer.invoke(VOICE_SYNTHESIZE_CHANNEL, text)
+    synthesize(text, voiceContext) {
+      return voiceContext === undefined
+        ? ipcRenderer.invoke(VOICE_SYNTHESIZE_CHANNEL, text)
+        : ipcRenderer.invoke(VOICE_SYNTHESIZE_CHANNEL, { text, voiceContext })
     },
     getStatus() {
       return ipcRenderer.invoke(GET_VOICE_STATUS_CHANNEL)

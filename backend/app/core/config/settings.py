@@ -54,6 +54,10 @@ class Settings:
     avatar_database_path: str = "data/avatar.db"
     avatar_id: str = "default"
 
+    # Voice profile persistence and active voice selection
+    voice_database_path: str = "data/voice.db"
+    voice_id: str = "default"
+
     # Vision persistence
     vision_database_path: str = "data/vision.db"
 
@@ -123,6 +127,11 @@ def get_settings() -> Settings:
             "data/avatar.db",
         ),
         avatar_id=os.getenv("AVATAR_ID", "default"),
+        voice_database_path=os.getenv(
+            "VOICE_DATABASE_PATH",
+            "data/voice.db",
+        ),
+        voice_id=os.getenv("VOICE_ID", "default"),
         vision_database_path=os.getenv(
             "VISION_DATABASE_PATH",
             "data/vision.db",

@@ -178,10 +178,11 @@ const appendMessage = (role, content) => {
   ]
 }
 
-const speakAssistantReply = async (text) => {
+const speakAssistantReply = async (text, voiceContext) => {
   voiceOutputError.value = ''
   await playVoiceReply({
     text,
+    voiceContext,
     voiceService,
     voiceEventAdapter,
     onError() {
@@ -190,14 +191,14 @@ const speakAssistantReply = async (text) => {
   })
 }
 
-const handleAssistantMessage = (text) => {
+const handleAssistantMessage = (text, voiceContext) => {
   const shouldSpeak = activeVoiceRequest !== null
   activeVoiceRequest = null
   appendMessage(MessageRole.ASSISTANT, text)
   chatEventAdapter.onAssistantReply(text)
   showMessage(text, { completeReply: true })
   if (shouldSpeak) {
-    void speakAssistantReply(text)
+    void speakAssistantReply(text, voiceContext)
   }
 }
 

@@ -37,6 +37,12 @@ from app.modules.emotion.execution_context import (
 )
 from app.modules.emotion.service import EmotionService as CompanionEmotionService
 from app.modules.avatar.service import AvatarService
+from app.core.voice import VoiceExecutionContext
+from app.core.voice.execution_context import (
+    bind_voice_execution_context,
+    get_voice_execution_context,
+    reset_voice_execution_context,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -97,6 +103,10 @@ class ChatService:
         emotion_token = bind_emotion_execution_context(
             EmotionExecutionContext(user_id=user_id)
         )
+        voice_token = bind_voice_execution_context(
+            VoiceExecutionContext(user_id=user_id)
+        )
+        voice_context = None
         lifecycle_events = ()
         transition_avatar_lifecycle(
             AvatarLifecycleState.LISTENING
@@ -145,6 +155,10 @@ class ChatService:
             self._record_relationship_interaction(user_id)
             self._commit_candidate_emotion(user_id)
             self._commit_candidate_avatar()
+            request_voice = get_voice_execution_context()
+            voice_context = (
+                request_voice.voice_context if request_voice is not None else None
+            )
         finally:
             lifecycle_context = get_avatar_lifecycle_context()
             if (
@@ -165,12 +179,14 @@ class ChatService:
                     companion_token
                 )
             reset_emotion_execution_context(emotion_token)
+            reset_voice_execution_context(voice_token)
             reset_avatar_lifecycle_context(lifecycle_token)
         return ChatResult(
             reply=reply,
             conversation_id=active_conversation_id,
             avatar_state=avatar_state,
             lifecycle_events=lifecycle_events,
+            voice_context=voice_context,
         )
 
     def _detect_emotion(

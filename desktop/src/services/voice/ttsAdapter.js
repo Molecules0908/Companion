@@ -3,7 +3,11 @@ export function createTTSAdapter({ synthesize } = {}) {
     throw new Error('TTS adapter requires a synthesize function')
   }
   return Object.freeze({
-    synthesize: (text) => synthesize(text),
+    synthesize: (text, voiceContext) => (
+      voiceContext === undefined
+        ? synthesize(text)
+        : synthesize(text, voiceContext)
+    ),
   })
 }
 

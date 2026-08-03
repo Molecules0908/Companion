@@ -21,8 +21,10 @@ export function createVoiceService({
       const audio = await audioCapture.stopRecording()
       return asrAdapter.transcribe(audio)
     },
-    async speak(text) {
-      const audioSource = await ttsAdapter.synthesize(text)
+    async speak(text, voiceContext) {
+      const audioSource = voiceContext === undefined
+        ? await ttsAdapter.synthesize(text)
+        : await ttsAdapter.synthesize(text, voiceContext)
       const playback = await audioPlayer.play(audioSource)
       return {
         audioSource,

@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 from app.api.routes.chat import get_chat_service
 from app.core.avatar import AvatarState
 from app.core.conversation import ChatResult
+from app.core.voice import VoiceContext, VoiceProfile, VoiceStyle
 from app.main import app
 
 
@@ -10,11 +11,13 @@ class FakeChatService:
     def __init__(
         self,
         avatar_state: AvatarState | None = None,
+        voice_context: VoiceContext | None = None,
     ) -> None:
         self.calls: list[tuple[str, str, str | None]] = []
         self.avatar_state = (
             avatar_state or AvatarState.default()
         )
+        self.voice_context = voice_context
 
     async def chat(
         self,
@@ -29,6 +32,7 @@ class FakeChatService:
                 conversation_id or "generated-conversation"
             ),
             avatar_state=self.avatar_state,
+            voice_context=self.voice_context,
         )
 
 
@@ -107,3 +111,22 @@ def test_chat_api_serializes_selected_avatar_state():
         "expression": "happy",
         "action": "wave",
     }
+
+
+def test_chat_api_serializes_optional_voice_context():
+    service = FakeChatService(
+        voice_context=VoiceContext(
+            profile=VoiceProfile.default(),
+            style=VoiceStyle(tone="warm"),
+        )
+    )
+    app.dependency_overrides[get_chat_service] = lambda: service
+    try:
+        response = TestClient(app).post(
+            "/chat", json={"user_id": "test-user", "message": "Hello"}
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.json()["voice_context"]["profile"]["voice_id"] == "default"
+    assert response.json()["voice_context"]["style"]["tone"] == "warm"

@@ -42,4 +42,14 @@ describe('HTTP Voice adapters', () => {
     await expect(adapter.synthesize('reply')).resolves.toContain('data:audio/wav')
     expect(voiceApi.synthesize).toHaveBeenCalledWith('reply')
   })
+
+  it('passes optional voice context through the TTS adapter', async () => {
+    const voiceApi = { synthesize: vi.fn().mockResolvedValue('audio') }
+    const adapter = createHttpTTSAdapter({ voiceApi })
+    const context = { style: { tone: 'bright' } }
+
+    await adapter.synthesize('reply', context)
+
+    expect(voiceApi.synthesize).toHaveBeenCalledWith('reply', context)
+  })
 })

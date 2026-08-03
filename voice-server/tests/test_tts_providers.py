@@ -25,6 +25,16 @@ async def test_mock_tts_provider_generates_playable_pcm_wav() -> None:
 
 
 @pytest.mark.anyio
+async def test_mock_tts_accepts_provider_neutral_voice_configuration() -> None:
+    audio = await MockTTSProvider().synthesize(
+        "hello",
+        {"voice_id": "v1"},
+        {"tone": "warm", "speaking_rate": 0.5},
+    )
+    assert audio.startswith(b"RIFF")
+
+
+@pytest.mark.anyio
 async def test_mock_tts_provider_rejects_blank_text() -> None:
     with pytest.raises(ValueError, match="non-empty"):
         await MockTTSProvider().synthesize("   ")
