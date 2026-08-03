@@ -1,5 +1,5 @@
 from inspect import isawaitable
-from typing import Protocol
+from typing import Any, Mapping, Protocol
 
 
 class CosyVoiceEngine(Protocol):
@@ -12,7 +12,13 @@ class CosyVoiceTTSProvider:
     def __init__(self, engine: CosyVoiceEngine) -> None:
         self._engine = engine
 
-    async def synthesize(self, text: str) -> bytes:
+    async def synthesize(
+        self,
+        text: str,
+        voice_profile: Mapping[str, Any] | None = None,
+        voice_style: Mapping[str, Any] | None = None,
+    ) -> bytes:
+        del voice_profile, voice_style
         if not isinstance(text, str) or not text.strip():
             raise ValueError("TTS text must be non-empty")
         result = self._engine.synthesize(text)

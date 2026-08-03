@@ -107,7 +107,11 @@ def test_chat_api_reaches_glm_with_memory_and_prior_conversation(
 
     assert first_response.status_code == 200
     assert response.status_code == 200
-    assert response.json() == {
+    response_payload = response.json()
+    assert {
+        key: response_payload[key]
+        for key in ("reply", "conversation_id", "avatar_state")
+    } == {
         "reply": "GLM full-chain reply",
         "conversation_id": conversation_id,
         "avatar_state": {
@@ -116,6 +120,7 @@ def test_chat_api_reaches_glm_with_memory_and_prior_conversation(
             "action": "nod",
         },
     }
+    assert response_payload["voice_context"]["profile"]["voice_id"] == "default"
     assert UUID(conversation_id).version == 4
     assert len(http_client.calls) == 2
     call = http_client.calls[1]

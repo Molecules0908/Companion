@@ -96,11 +96,18 @@ export function createVoiceServerClient({
       }
       return result.text
     },
-    async synthesize(text) {
+    async synthesize(text, voiceContext) {
+      const body = { text }
+      if (voiceContext?.profile !== undefined) {
+        body.voice_profile = voiceContext.profile
+      }
+      if (voiceContext?.style !== undefined) {
+        body.voice_style = voiceContext.style
+      }
       const response = await request('/tts', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify(body),
       })
       const contentType = response.headers.get('content-type')?.split(';')[0]
       if (typeof contentType !== 'string' || !contentType.startsWith('audio/')) {

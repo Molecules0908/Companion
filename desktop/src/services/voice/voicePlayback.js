@@ -1,5 +1,6 @@
 export async function playVoiceReply({
   text,
+  voiceContext,
   voiceService,
   voiceEventAdapter,
   onError = () => {},
@@ -7,7 +8,9 @@ export async function playVoiceReply({
   voiceEventAdapter.onSpeechStarted()
   let failure = null
   try {
-    const audioSource = await voiceService.speak(text)
+    const audioSource = voiceContext === undefined
+      ? await voiceService.speak(text)
+      : await voiceService.speak(text, voiceContext)
     return { ok: true, audioSource }
   } catch (error) {
     failure = error

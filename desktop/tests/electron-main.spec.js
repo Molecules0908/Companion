@@ -270,6 +270,26 @@ describe('Electron main process', () => {
     expect(voiceClient.synthesize).toHaveBeenCalledWith('reply')
   })
 
+  it('passes optional voice context from IPC to the Voice client', async () => {
+    const handlers = new Map()
+    const ipc = { handle: vi.fn((channel, callback) => handlers.set(channel, callback)) }
+    const authorizedSender = { id: 1 }
+    const voiceClient = {
+      transcribe: vi.fn(),
+      synthesize: vi.fn().mockResolvedValue(createPcmWavDataUrl()),
+    }
+    registerVoiceHandlers({
+      ipc, voiceClient, getAuthorizedSender: () => authorizedSender,
+    })
+    const voiceContext = { style: { tone: 'warm' } }
+
+    await handlers.get('voice:synthesize')(
+      { sender: authorizedSender }, { text: 'reply', voiceContext },
+    )
+
+    expect(voiceClient.synthesize).toHaveBeenCalledWith('reply', voiceContext)
+  })
+
   it('rejects unauthorized, blank, oversized, and malformed TTS IPC', async () => {
     const handlers = new Map()
     const ipc = {

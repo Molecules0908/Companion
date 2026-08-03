@@ -63,6 +63,9 @@ from app.modules.emotion.sqlite_repository import SQLiteEmotionRepository
 from app.modules.emotion.rule_detector import (
     RuleBasedEmotionDetector,
 )
+from app.modules.voice.profile_provider import VoiceProfileProvider
+from app.modules.voice.sqlite_repository import SQLiteVoiceRepository
+from app.modules.voice.style_policy import VoiceStylePolicy
 from app.plugins.tools.calculator import CalculatorTool
 from app.plugins.tools.task import (
     CreateTaskTool,
@@ -297,6 +300,16 @@ def build_runtime(
     except Exception:
         logger.exception("Avatar persistence is unavailable")
 
+    # Voice
+    voice = None
+    voice_style_policy = None
+    try:
+        voice_store = SQLiteVoiceRepository(settings.voice_database_path)
+        voice = VoiceProfileProvider(voice_store)
+        voice_style_policy = VoiceStylePolicy()
+    except Exception:
+        logger.exception("Voice profile persistence is unavailable")
+
     # Output
     output = DummyOutput()
 
@@ -359,6 +372,9 @@ def build_runtime(
         avatar=avatar,
         expression_policy=expression_policy,
         avatar_id=settings.avatar_id,
+        voice=voice,
+        voice_style_policy=voice_style_policy,
+        voice_id=settings.voice_id,
         llm=llm,
         output=output,
         tool_definitions=tool_registry.list_definitions,

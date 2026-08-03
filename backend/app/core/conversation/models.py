@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from app.core.avatar import AvatarLifecycleEvent, AvatarState
+from app.core.voice import VoiceContext
 
 
 def _new_id() -> str:
@@ -41,3 +42,4 @@ class ChatResult:
         default_factory=AvatarState.default
     )
     lifecycle_events: tuple[AvatarLifecycleEvent, ...] = ()
+    voice_context: VoiceContext | None = None

@@ -173,6 +173,17 @@ describe('Electron preload bridge', () => {
     expect(exposed.companion.voice.fetch).toBeUndefined()
   })
 
+  it('passes optional voice context without breaking the legacy TTS call', () => {
+    const { exposed, ipcRenderer } = executePreload()
+    const voiceContext = { style: { tone: 'warm' } }
+
+    exposed.companion.voice.synthesize('hello', voiceContext)
+
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith(
+      'voice:synthesize', { text: 'hello', voiceContext },
+    )
+  })
+
   it.each([
     ['hideWindow', 'hide-window'],
     ['showWindow', 'show-window'],

@@ -88,6 +88,26 @@ describe('VoiceServerClient', () => {
     expect(JSON.parse(options.body)).toEqual({ text: 'hello' })
   })
 
+  it('maps optional Backend voice context to the TTS request', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(
+      createPcmWav(),
+      { status: 200, headers: { 'content-type': 'audio/wav' } },
+    ))
+    const client = createVoiceServerClient({ fetchImpl })
+    const voiceContext = {
+      profile: { voice_id: 'default' },
+      style: { tone: 'warm', speaking_rate: 0.5 },
+    }
+
+    await client.synthesize('hello', voiceContext)
+
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toEqual({
+      text: 'hello',
+      voice_profile: voiceContext.profile,
+      voice_style: voiceContext.style,
+    })
+  })
+
   it('rejects HTTP and malformed responses explicitly', async () => {
     const failing = createVoiceServerClient({
       fetchImpl: vi.fn().mockResolvedValue(new Response('', { status: 503 })),

@@ -251,10 +251,14 @@ describe('Desktop App', () => {
     await wrapper.getComponent(VoiceButton).trigger('click')
     await flushPromises()
     await wrapper.get('form').trigger('submit')
-    receiveMessage('assistant reply')
+    const voiceContext = {
+      profile: { voice_id: 'default' },
+      style: { tone: 'warm' },
+    }
+    receiveMessage('assistant reply', voiceContext)
     await flushPromises()
 
-    expect(synthesize).toHaveBeenCalledWith('assistant reply')
+    expect(synthesize).toHaveBeenCalledWith('assistant reply', voiceContext)
   })
 
   it('does not speak an assistant reply for a typed chat turn', async () => {

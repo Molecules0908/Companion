@@ -90,7 +90,11 @@ export function registerChatHandler({
         session.conversationId = result.conversation_id
       }
 
-      event.sender.send('show-message', result.reply)
+      if (result.voice_context === undefined) {
+        event.sender.send('show-message', result.reply)
+      } else {
+        event.sender.send('show-message', result.reply, result.voice_context)
+      }
 
       if (result.avatar_state !== undefined) {
         event.sender.send('update-avatar', result.avatar_state)
@@ -127,12 +131,22 @@ export function registerVoiceHandlers({
     validateVoiceAudioPayload(audio, maxAudioBytes)
     return voiceClient.transcribe(audio)
   })
-  ipc.handle('voice:synthesize', async (event, text) => {
+  ipc.handle('voice:synthesize', async (event, request) => {
     if (event.sender !== getAuthorizedSender()) {
       throw new Error('Unauthorized Voice synthesis request')
     }
+    const text = typeof request === 'string' ? request : request?.text
+    const voiceContext = typeof request === 'string' ? undefined : request?.voiceContext
     validateVoiceSynthesisText(text, maxTtsTextLength)
-    const audioSource = await voiceClient.synthesize(text.trim())
+    if (
+      voiceContext !== undefined
+      && (voiceContext === null || typeof voiceContext !== 'object' || Array.isArray(voiceContext))
+    ) {
+      throw new TypeError('Voice context must be an object')
+    }
+    const audioSource = voiceContext === undefined
+      ? await voiceClient.synthesize(text.trim())
+      : await voiceClient.synthesize(text.trim(), voiceContext)
     validateVoiceSynthesisResult(audioSource)
     return audioSource
   })
