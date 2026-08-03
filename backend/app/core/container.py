@@ -29,6 +29,12 @@ def get_chat_service() -> ChatService:
         runtime.agent_controller,
         get_settings().conversation_database_path,
         get_settings().companion_database_path,
+        relationship_database_path=(
+            get_settings().relationship_database_path
+        ),
+        emotion_database_path=get_settings().emotion_database_path,
+        avatar_database_path=get_settings().avatar_database_path,
+        avatar_id=get_settings().avatar_id,
         memory_service=runtime.orchestrator.memory.service,
         conversation_service=(
             runtime.orchestrator.conversation.service

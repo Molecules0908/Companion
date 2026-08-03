@@ -6,6 +6,10 @@ from app.api.routes.chat import get_chat_service
 from app.core.config.settings import Settings
 from app.core.runtime.builder import build_chat_service, build_runtime
 from app.main import app
+from app.modules.relationship.sqlite_repository import (
+    SQLiteRelationshipRepository,
+)
+from app.modules.emotion.sqlite_repository import SQLiteEmotionRepository
 
 
 class RecordingGLMHTTPClient:
@@ -44,6 +48,8 @@ def test_chat_api_reaches_glm_with_memory_and_prior_conversation(
 ):
     conversation_path = tmp_path / "conversation.db"
     companion_path = tmp_path / "companion.db"
+    relationship_path = tmp_path / "relationship.db"
+    emotion_path = tmp_path / "emotion.db"
     settings = Settings(
         llm_provider="mock",
         glm_api_key="fake-glm-key",
@@ -53,6 +59,8 @@ def test_chat_api_reaches_glm_with_memory_and_prior_conversation(
         memory_database_path=str(tmp_path / "memory.db"),
         conversation_database_path=str(conversation_path),
         companion_database_path=str(companion_path),
+        relationship_database_path=str(relationship_path),
+        emotion_database_path=str(emotion_path),
         vision_database_path=str(tmp_path / "vision.db"),
     )
     http_client = RecordingGLMHTTPClient()
@@ -68,6 +76,8 @@ def test_chat_api_reaches_glm_with_memory_and_prior_conversation(
         conversation_service=(
             runtime.orchestrator.conversation.service
         ),
+        relationship_database_path=relationship_path,
+        emotion_database_path=emotion_path,
     )
     app.dependency_overrides[get_chat_service] = (
         lambda: chat_service
@@ -121,8 +131,10 @@ def test_chat_api_reaches_glm_with_memory_and_prior_conversation(
     assert "Name: Companion" in prompt
     assert "Personality: patient, friendly" in prompt
     assert "Speaking Style: warm" in prompt
+    assert "Relationship:\nFamiliarity: 0.01" in prompt
+    assert "Interaction Count: 1" in prompt
     assert "User Memory:\n- name: 黄郝辉" in prompt
-    assert "Current emotion: neutral" in prompt
+    assert "Dominant Emotion: concerned" in prompt
     assert (
         "Current User Emotion:\n"
         "Emotion: tired\n"
@@ -140,6 +152,10 @@ def test_chat_api_reaches_glm_with_memory_and_prior_conversation(
     )[1].split("Current Tasks:", maxsplit=1)[0]
     assert "你还记得我的名字吗？我有点累" not in recent
     assert f"Conversation ID: {conversation_id}" in prompt
+
+    persisted_emotion = SQLiteEmotionRepository(emotion_path).get("demo-user")
+    assert persisted_emotion is not None
+    assert persisted_emotion.dominant_emotion == "concerned"
 
     memories = (
         runtime.orchestrator.memory.service.list_memories(
@@ -167,3 +183,9 @@ def test_chat_api_reaches_glm_with_memory_and_prior_conversation(
         ("user", "你还记得我的名字吗？我有点累"),
         ("assistant", "GLM full-chain reply"),
     ]
+    relationship = SQLiteRelationshipRepository(
+        relationship_path
+    ).get("demo-user")
+    assert relationship is not None
+    assert relationship.interaction_count == 2
+    assert relationship.familiarity == 0.02

@@ -1,4 +1,11 @@
 import json
+from app.core.companion import CompanionProfile
+from app.modules.personality.adapter import LegacyPersonalityAdapter
+from app.modules.personality.context import PersonalityContext
+from app.modules.personality.context import PersonalityContextBuilder
+from app.modules.personality.profile import PersonalityProfile
+from app.modules.relationship.context import RelationshipContext
+from app.modules.emotion.context import EmotionContext
 
 from app.core.agent.context import AgentContext
 
@@ -9,6 +16,7 @@ def build_prompt_context(
     """Format agent context in a stable section order."""
 
     personality = _format_personality(context.personality)
+    relationship = _format_relationship(context.relationship)
     emotion = _format_emotion(context.emotion)
     user_emotion_section = _format_user_emotion(context)
     memory_section = (
@@ -57,9 +65,15 @@ def build_prompt_context(
         if conversation_history
         else "User Message"
     )
+    relationship_section = (
+        f"Relationship:\n{relationship}\n\n"
+        if relationship
+        else ""
+    )
 
     return (
         f"Personality:\n{personality}\n"
+        f"{relationship_section}"
         f"Emotion:\n{emotion}\n\n"
         f"{user_emotion_section}"
         f"{memory_section}"
@@ -127,34 +141,52 @@ def _format_personality(
     if personality is None:
         return ""
 
-    if all(
-        hasattr(personality, attribute)
-        for attribute in (
-            "name",
-            "personality",
-            "speaking_style",
-        )
-    ):
-        return (
-            f"Name: {getattr(personality, 'name')}\n"
-            f"Personality: "
-            f"{getattr(personality, 'personality')}\n"
-            f"Speaking Style: "
-            f"{getattr(personality, 'speaking_style')}"
-        )
+    personality = _normalize_personality_context(personality)
 
-    if all(
-        hasattr(personality, attribute)
-        for attribute in ("name", "style", "traits")
-    ):
-        traits = getattr(personality, "traits")
-        return (
-            f"Name: {getattr(personality, 'name')}\n"
-            f"Style: {getattr(personality, 'style')}\n"
-            f"Traits: {', '.join(traits)}"
-        )
+    rules = "\n".join(f"- {rule}" for rule in personality.behavior_rules)
+    preferences = "\n".join(
+        f"- {preference}" for preference in personality.preferences
+    )
+    traits = personality.traits
+    style = personality.speaking_style
+    return (
+        f"Name: {personality.name}\n"
+        f"Identity:\n{personality.identity}\n"
+        f"Personality: {personality.description}\n"
+        f"Traits: {personality.description}\n"
+        f"Trait Levels:\n"
+        f"- Warmth: {traits.warmth}\n"
+        f"- Humor: {traits.humor}\n"
+        f"- Curiosity: {traits.curiosity}\n"
+        f"- Patience: {traits.patience}\n"
+        f"- Formality: {traits.formality}\n"
+        f"Speaking Style: {style.tone}\n"
+        f"Style: {style.tone}\n"
+        f"- Response Length: {style.response_length}\n"
+        f"- Emoji Usage: {style.emoji_usage}\n"
+        f"- Formality: {style.formality}\n"
+        f"Behavior Rules:\n{rules}\n"
+        f"Preferences:\n{preferences}"
+    )
 
-    return str(personality)
+
+def _normalize_personality_context(
+    personality: object,
+) -> PersonalityContext:
+    """Normalize supported compatibility inputs at the context boundary."""
+
+    if isinstance(personality, PersonalityContext):
+        return personality
+    if isinstance(personality, CompanionProfile):
+        return PersonalityContextBuilder().build(personality)
+
+    legacy = PersonalityProfile(
+        name=str(getattr(personality, "name")),
+        style=str(getattr(personality, "style")),
+        traits=list(getattr(personality, "traits")),
+    )
+    profile = LegacyPersonalityAdapter().to_companion_profile(legacy)
+    return PersonalityContextBuilder().build(profile)
 
 
 def _format_emotion(
@@ -162,6 +194,14 @@ def _format_emotion(
 ) -> str:
     if emotion is None:
         return ""
+
+    if isinstance(emotion, EmotionContext):
+        return (
+            f"Dominant Emotion: {emotion.dominant_emotion}\n"
+            f"Valence: {emotion.valence}\n"
+            f"Arousal: {emotion.arousal}\n"
+            f"Intensity: {emotion.intensity}"
+        )
 
     if all(
         hasattr(emotion, attribute)
@@ -173,6 +213,25 @@ def _format_emotion(
         )
 
     return str(emotion)
+
+
+def _format_relationship(
+    relationship: RelationshipContext | None,
+) -> str:
+    if relationship is None:
+        return ""
+    last_interaction = (
+        relationship.last_interaction_time.isoformat()
+        if relationship.last_interaction_time is not None
+        else "none"
+    )
+    return (
+        f"Familiarity: {relationship.familiarity}\n"
+        f"Trust: {relationship.trust}\n"
+        f"Affection: {relationship.affection}\n"
+        f"Interaction Count: {relationship.interaction_count}\n"
+        f"Last Interaction: {last_interaction}"
+    )
 
 
 def _format_tools(

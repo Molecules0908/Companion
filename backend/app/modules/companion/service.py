@@ -34,6 +34,9 @@ class CompanionService:
             raise KeyError(companion_id)
         return profile
 
+    def get_default_profile(self) -> CompanionProfile | None:
+        return self.store.get_default()
+
     def update_profile(
         self,
         companion_id: str,
@@ -42,11 +45,15 @@ class CompanionService:
         speaking_style: str,
     ) -> CompanionProfile:
         profile = self.get_companion(companion_id)
+        style = profile.style
+        if style is not None:
+            style = replace(style, tone=speaking_style)
         updated = replace(
             profile,
             name=name,
             personality=personality,
             speaking_style=speaking_style,
+            style=style,
             updated_at=datetime.now(UTC),
         )
         self.store.update(updated)

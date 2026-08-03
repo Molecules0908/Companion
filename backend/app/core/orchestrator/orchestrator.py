@@ -1,9 +1,10 @@
 from collections.abc import Callable
+from datetime import datetime, timezone
 import logging
 
 from app.core.action.models import ActionDecision
 from app.core.action.resolver import ActionResolver
-from app.core.avatar import AvatarController
+from app.core.avatar import AvatarController, AvatarState
 from app.core.avatar.execution_context import (
     update_avatar_execution_state,
 )
@@ -30,7 +31,35 @@ from app.core.planning.planner import Planner
 from app.core.tools.definition import ToolDefinition
 
 from app.modules.personality.provider import PersonalityProvider
+from app.modules.personality.adapter import LegacyPersonalityAdapter
+from app.modules.personality.context import (
+    PersonalityContext,
+    PersonalityContextBuilder,
+)
+from app.modules.relationship.context import (
+    RelationshipContext,
+    RelationshipContextBuilder,
+)
+from app.modules.relationship.provider import RelationshipProvider
+from app.core.companion import CompanionProfile
+from app.core.agent.context_formatter import (
+    _format_personality,
+    _format_relationship,
+)
 from app.modules.emotion.provider import EmotionProvider
+from app.modules.emotion.context import EmotionContext, EmotionContextBuilder
+from app.modules.emotion.execution_context import (
+    get_emotion_execution_context,
+    set_candidate_emotion,
+)
+from app.modules.emotion.policy import EmotionPolicy
+from app.modules.emotion.state import EmotionState
+from app.modules.avatar.provider import AvatarProvider
+from app.modules.avatar.expression_policy import ExpressionPolicy
+from app.core.avatar.execution_context import (
+    get_avatar_execution_context,
+    set_avatar_candidate,
+)
 from app.modules.agent.brain import AgentBrain
 from app.modules.planning.bridge import PlanTaskBridge
 from app.modules.task.service import TaskService
@@ -57,6 +86,7 @@ class ConversationOrchestrator:
         llm: LLMProvider,
         output: OutputAdapter,
         personality: PersonalityProvider | None = None,
+        relationship: RelationshipProvider | None = None,
         emotion: EmotionProvider | None = None,
         tool_definitions: (
             Callable[[], list[ToolDefinition]] | None
@@ -73,11 +103,21 @@ class ConversationOrchestrator:
         knowledge_retriever: KnowledgeRetriever | None = None,
         avatar_controller: AvatarController | None = None,
         memory_intelligence: MemoryIntelligenceService | None = None,
+        personality_context_builder: PersonalityContextBuilder | None = None,
+        relationship_context_builder: RelationshipContextBuilder | None = None,
+        emotion_policy: EmotionPolicy | None = None,
+        emotion_context_builder: EmotionContextBuilder | None = None,
+        emotion_clock: Callable[[], datetime] | None = None,
+        avatar: AvatarProvider | None = None,
+        expression_policy: ExpressionPolicy | None = None,
+        avatar_id: str = "default",
+        avatar_clock: Callable[[], datetime] | None = None,
     ):
         self.memory = memory
         self.llm = llm
         self.output = output
         self.personality = personality
+        self.relationship = relationship
         self.emotion = emotion
         self.tool_definitions = tool_definitions
         self.task_service = task_service
@@ -92,6 +132,25 @@ class ConversationOrchestrator:
         self.knowledge_retriever = knowledge_retriever
         self.avatar_controller = avatar_controller
         self.memory_intelligence = memory_intelligence
+        self.personality_context_builder = (
+            personality_context_builder or PersonalityContextBuilder()
+        )
+        self.relationship_context_builder = (
+            relationship_context_builder or RelationshipContextBuilder()
+        )
+        self.emotion_policy = emotion_policy
+        self.emotion_context_builder = (
+            emotion_context_builder or EmotionContextBuilder()
+        )
+        self.emotion_clock = emotion_clock or (
+            lambda: datetime.now(timezone.utc)
+        )
+        self.avatar = avatar
+        self.expression_policy = expression_policy
+        self.avatar_id = avatar_id
+        self.avatar_clock = avatar_clock or (
+            lambda: datetime.now(timezone.utc)
+        )
 
     def plan(self, goal: str) -> PlanningDecision:
         """Produce a plan through the configured Planner."""
@@ -158,15 +217,15 @@ class ConversationOrchestrator:
 
         context.memories = memories
 
-        if self.personality:
-            context.personality = (
-                self.personality.get_profile()
-            )
+        context.relationship = self._get_relationship_context(context.user_id)
 
-        if self.emotion:
-            context.emotion = (
-                self.emotion.get_state()
-            )
+        context.personality = self._get_personality_context(context.user_id)
+
+        context.emotion = self._get_emotion_context(
+            context.user_id,
+            context.message,
+        )
+        context.avatar_state = self._get_avatar_state()
 
         prompt = self._build_prompt(
             context
@@ -192,6 +251,7 @@ class ConversationOrchestrator:
         memories = await self.memory.retrieve_all(
             user_id=state.user_id,
         )
+        relationship = self._get_relationship_context(state.user_id)
         definitions = (
             self.tool_definitions()
             if self.tool_definitions is not None
@@ -200,20 +260,15 @@ class ConversationOrchestrator:
         companion_context = (
             get_companion_execution_context()
         )
-        personality = (
-            companion_context.profile
-            if companion_context is not None
-            else (
-                self.personality.get_profile()
-                if self.personality
-                else None
-            )
+        personality = self._get_personality_context(
+            state.user_id,
+            profile=(companion_context.profile if companion_context else None),
         )
-        emotion = (
-            self.emotion.get_state()
-            if self.emotion
-            else None
+        emotion = self._get_emotion_context(
+            state.user_id,
+            state.user_message,
         )
+        avatar_state = self._get_avatar_state()
         tasks = (
             self.task_service.list_tasks(state.user_id)
             if self.task_service
@@ -243,6 +298,8 @@ class ConversationOrchestrator:
             message=state.user_message,
             memories=memories,
             personality=personality,
+            relationship=relationship,
+            avatar_state=avatar_state,
             emotion=emotion,
             tools=definitions,
             observations=list(state.tool_results),
@@ -259,9 +316,12 @@ class ConversationOrchestrator:
             decision = parse_agent_decision(output)
 
         if self.avatar_controller is not None:
-            update_avatar_execution_state(
-                self.avatar_controller.decide(context)
-            )
+            try:
+                update_avatar_execution_state(
+                    self.avatar_controller.decide(context)
+                )
+            except Exception:
+                logger.exception("Legacy AvatarController failed")
 
         return decision
 
@@ -276,6 +336,131 @@ class ConversationOrchestrator:
                 user_id,
             )
 
+    def _get_personality_context(
+        self,
+        user_id: str,
+        *,
+        profile: CompanionProfile | None = None,
+    ) -> PersonalityContext | None:
+        try:
+            resolved = profile
+            if resolved is None and self.personality is not None:
+                if hasattr(self.personality, "get_personality"):
+                    resolved = self.personality.get_personality(user_id)
+                else:
+                    legacy = self.personality.get_profile()
+                    resolved = (
+                        LegacyPersonalityAdapter().to_companion_profile(legacy)
+                    )
+            if resolved is None:
+                return None
+            return self.personality_context_builder.build(resolved)
+        except Exception:
+            logger.exception(
+                "Personality retrieval failed for user %s",
+                user_id,
+            )
+            return None
+
+    def _get_relationship_context(
+        self,
+        user_id: str,
+    ) -> RelationshipContext | None:
+        if self.relationship is None:
+            return None
+        try:
+            state = self.relationship.get_relationship(user_id)
+            if state is None:
+                return None
+            return self.relationship_context_builder.build(state)
+        except Exception:
+            logger.exception(
+                "Relationship retrieval failed for user %s",
+                user_id,
+            )
+            return None
+
+    def _get_emotion_context(
+        self,
+        user_id: str,
+        message: str,
+    ) -> EmotionContext | None:
+        if self.emotion is None or self.emotion_policy is None:
+            return None
+        try:
+            execution_context = get_emotion_execution_context()
+            if execution_context is not None:
+                if execution_context.user_id != user_id:
+                    raise ValueError("Emotion execution context user mismatch")
+                if execution_context.candidate is not None:
+                    return self.emotion_context_builder.build(
+                        execution_context.candidate
+                    )
+
+            state = self.emotion.get_emotion(user_id)
+            if state is None:
+                now = self.emotion_clock()
+                state = EmotionState(
+                    user_id=user_id,
+                    created_at=now,
+                    updated_at=now,
+                )
+            candidate = self.emotion_policy.evaluate(
+                state,
+                message,
+                self.emotion_clock(),
+            )
+            context = self.emotion_context_builder.build(candidate)
+            if execution_context is not None:
+                set_candidate_emotion(
+                    candidate,
+                    base_updated_at=state.updated_at,
+                )
+            return context
+        except Exception:
+            logger.exception(
+                "Companion emotion evaluation failed for user %s",
+                user_id,
+            )
+            return None
+
+    def _get_avatar_state(self) -> AvatarState | None:
+        if self.avatar is None or self.expression_policy is None:
+            return None
+        try:
+            request_avatar = get_avatar_execution_context()
+            if request_avatar is not None and request_avatar.candidate_state:
+                return request_avatar.candidate_state
+            emotion_context = get_emotion_execution_context()
+            emotion_candidate = (
+                emotion_context.candidate
+                if emotion_context is not None
+                else None
+            )
+            if emotion_candidate is None:
+                return None
+            persisted = self.avatar.get_state(self.avatar_id)
+            baseline = persisted
+            if baseline is None:
+                baseline = AvatarState.default(avatar_id=self.avatar_id)
+            candidate = self.expression_policy.map_emotion(
+                emotion_candidate,
+                baseline,
+                now=self.avatar_clock(),
+            )
+            if request_avatar is not None:
+                set_avatar_candidate(
+                    candidate,
+                    baseline_updated_at=(
+                        persisted.updated_at if persisted is not None else None
+                    ),
+                    baseline_exists=persisted is not None,
+                )
+            return candidate
+        except Exception:
+            logger.exception("Avatar evaluation failed for %s", self.avatar_id)
+            return None
+
     def _build_prompt(
         self,
         context: ConversationContext,
@@ -288,29 +473,18 @@ class ConversationOrchestrator:
             context.memories
         )
 
-        personality_text = ""
+        personality_text = _format_personality(context.personality)
+        relationship_text = _format_relationship(context.relationship)
 
-        if context.personality:
-            personality_text = (
-                f"Name: {context.personality.name}\n"
-                f"Style: {context.personality.style}\n"
-                f"Traits: "
-                f"{', '.join(context.personality.traits)}"
-            )
+        from app.core.agent.context_formatter import _format_emotion
 
-        emotion_text = ""
-
-        if context.emotion:
-            emotion_text = (
-                f"Current emotion: "
-                f"{context.emotion.current}\n"
-                f"Intensity: "
-                f"{context.emotion.intensity}"
-            )
+        emotion_text = _format_emotion(context.emotion)
 
         return (
             f"Personality:\n"
             f"{personality_text}\n\n"
+            f"Relationship:\n"
+            f"{relationship_text}\n\n"
             f"Emotion:\n"
             f"{emotion_text}\n\n"
             f"User message:\n"

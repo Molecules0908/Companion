@@ -1,4 +1,6 @@
 import sqlite3
+import json
+from dataclasses import asdict
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -6,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from app.core.companion import CompanionProfile
+from app.core.companion.personality import PersonalityTraits, SpeakingStyle
 
 
 class SQLiteCompanionStore:
@@ -28,10 +31,15 @@ class SQLiteCompanionStore:
                     name,
                     personality,
                     speaking_style,
+                    identity,
+                    traits_json,
+                    style_json,
+                    behavior_rules_json,
+                    preferences_json,
                     created_at,
                     updated_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 self._values(profile),
             )
@@ -48,6 +56,11 @@ class SQLiteCompanionStore:
                     name,
                     personality,
                     speaking_style,
+                    identity,
+                    traits_json,
+                    style_json,
+                    behavior_rules_json,
+                    preferences_json,
                     created_at,
                     updated_at
                 FROM companion_profiles
@@ -66,6 +79,11 @@ class SQLiteCompanionStore:
                     name,
                     personality,
                     speaking_style,
+                    identity,
+                    traits_json,
+                    style_json,
+                    behavior_rules_json,
+                    preferences_json,
                     created_at,
                     updated_at
                 FROM companion_profiles
@@ -84,6 +102,11 @@ class SQLiteCompanionStore:
                     name = ?,
                     personality = ?,
                     speaking_style = ?,
+                    identity = ?,
+                    traits_json = ?,
+                    style_json = ?,
+                    behavior_rules_json = ?,
+                    preferences_json = ?,
                     updated_at = ?
                 WHERE companion_id = ?
                 """,
@@ -91,6 +114,11 @@ class SQLiteCompanionStore:
                     profile.name,
                     profile.personality,
                     profile.speaking_style,
+                    profile.identity,
+                    json.dumps(asdict(profile.traits), ensure_ascii=False),
+                    json.dumps(asdict(profile.style), ensure_ascii=False),
+                    json.dumps(profile.behavior_rules, ensure_ascii=False),
+                    json.dumps(profile.preferences, ensure_ascii=False),
                     self._serialize(profile.updated_at),
                     profile.companion_id,
                 ),
@@ -117,11 +145,34 @@ class SQLiteCompanionStore:
                     name TEXT NOT NULL,
                     personality TEXT NOT NULL,
                     speaking_style TEXT NOT NULL,
+                    identity TEXT NOT NULL DEFAULT '温暖可靠的 AI 伙伴',
+                    traits_json TEXT NOT NULL DEFAULT '{}',
+                    style_json TEXT NOT NULL DEFAULT '{}',
+                    behavior_rules_json TEXT NOT NULL DEFAULT '[]',
+                    preferences_json TEXT NOT NULL DEFAULT '[]',
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 )
                 """
             )
+            columns = {
+                row[1]
+                for row in connection.execute(
+                    "PRAGMA table_info(companion_profiles)"
+                )
+            }
+            additions = {
+                "identity": "TEXT NOT NULL DEFAULT '温暖可靠的 AI 伙伴'",
+                "traits_json": "TEXT NOT NULL DEFAULT '{}'",
+                "style_json": "TEXT NOT NULL DEFAULT '{}'",
+                "behavior_rules_json": "TEXT NOT NULL DEFAULT '[]'",
+                "preferences_json": "TEXT NOT NULL DEFAULT '[]'",
+            }
+            for name, definition in additions.items():
+                if name not in columns:
+                    connection.execute(
+                        f"ALTER TABLE companion_profiles ADD COLUMN {name} {definition}"
+                    )
 
     @classmethod
     def _values(
@@ -133,6 +184,11 @@ class SQLiteCompanionStore:
             profile.name,
             profile.personality,
             profile.speaking_style,
+            profile.identity,
+            json.dumps(asdict(profile.traits), ensure_ascii=False),
+            json.dumps(asdict(profile.style), ensure_ascii=False),
+            json.dumps(profile.behavior_rules, ensure_ascii=False),
+            json.dumps(profile.preferences, ensure_ascii=False),
             cls._serialize(profile.created_at),
             cls._serialize(profile.updated_at),
         )
@@ -146,11 +202,21 @@ class SQLiteCompanionStore:
         row: sqlite3.Row,
     ) -> CompanionProfile:
         values: dict[str, Any] = dict(row)
+        style_data = json.loads(values["style_json"])
         return CompanionProfile(
             companion_id=values["companion_id"],
             name=values["name"],
             personality=values["personality"],
             speaking_style=values["speaking_style"],
+            identity=values["identity"],
+            traits=PersonalityTraits(**json.loads(values["traits_json"])),
+            style=(
+                SpeakingStyle(**style_data)
+                if style_data
+                else None
+            ),
+            behavior_rules=tuple(json.loads(values["behavior_rules_json"])),
+            preferences=tuple(json.loads(values["preferences_json"])),
             created_at=datetime.fromisoformat(
                 values["created_at"]
             ).astimezone(UTC),

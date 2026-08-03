@@ -28,6 +28,15 @@ from app.core.emotion import EmotionDetector, EmotionState
 from app.modules.companion.service import CompanionService
 from app.modules.conversation.service import ConversationService
 from app.modules.memory.service import MemoryService
+from app.modules.relationship.service import RelationshipService
+from app.modules.emotion.execution_context import (
+    EmotionExecutionContext,
+    bind_emotion_execution_context,
+    get_emotion_execution_context,
+    reset_emotion_execution_context,
+)
+from app.modules.emotion.service import EmotionService as CompanionEmotionService
+from app.modules.avatar.service import AvatarService
 
 
 logger = logging.getLogger(__name__)
@@ -46,6 +55,10 @@ class ChatService:
         memory_extractor: MemoryExtractor | None = None,
         memory_service: MemoryService | None = None,
         emotion_detector: EmotionDetector | None = None,
+        relationship_service: RelationshipService | None = None,
+        companion_emotion_service: CompanionEmotionService | None = None,
+        avatar_id: str = "default",
+        avatar_service: AvatarService | None = None,
     ) -> None:
         self.conversation_service = conversation_service
         self.agent_controller = agent_controller
@@ -54,6 +67,10 @@ class ChatService:
         self.memory_extractor = memory_extractor
         self.memory_service = memory_service
         self.emotion_detector = emotion_detector
+        self.relationship_service = relationship_service
+        self.companion_emotion_service = companion_emotion_service
+        self.avatar_id = avatar_id
+        self.avatar_service = avatar_service
 
     async def chat(
         self,
@@ -77,6 +94,9 @@ class ChatService:
         )
         companion_token = None
         avatar_token = None
+        emotion_token = bind_emotion_execution_context(
+            EmotionExecutionContext(user_id=user_id)
+        )
         lifecycle_events = ()
         transition_avatar_lifecycle(
             AvatarLifecycleState.LISTENING
@@ -96,11 +116,7 @@ class ChatService:
             companion_token = bind_companion_execution_context(
                 CompanionExecutionContext(profile=profile)
             )
-            avatar_token = bind_avatar_execution_context(
-                AvatarExecutionContext(
-                    avatar_state=AvatarState.default(),
-                )
-            )
+            avatar_token = self._bind_avatar_context()
             transition_avatar_lifecycle(
                 AvatarLifecycleState.THINKING
             )
@@ -116,7 +132,7 @@ class ChatService:
             )
             avatar_context = get_avatar_execution_context()
             avatar_state = (
-                avatar_context.avatar_state
+                avatar_context.effective_state
                 if avatar_context is not None
                 else AvatarState.default()
             )
@@ -126,6 +142,9 @@ class ChatService:
                 reply,
                 conversation_id=active_conversation_id,
             )
+            self._record_relationship_interaction(user_id)
+            self._commit_candidate_emotion(user_id)
+            self._commit_candidate_avatar()
         finally:
             lifecycle_context = get_avatar_lifecycle_context()
             if (
@@ -145,6 +164,7 @@ class ChatService:
                 reset_companion_execution_context(
                     companion_token
                 )
+            reset_emotion_execution_context(emotion_token)
             reset_avatar_lifecycle_context(lifecycle_token)
         return ChatResult(
             reply=reply,
@@ -200,3 +220,67 @@ class ChatService:
                 value=candidate.value,
                 category=candidate.category,
             )
+
+    def _record_relationship_interaction(self, user_id: str) -> None:
+        if self.relationship_service is None:
+            return
+        try:
+            self.relationship_service.record_interaction(user_id)
+        except Exception:
+            logger.exception(
+                "Relationship update failed for user %s",
+                user_id,
+            )
+
+    def _commit_candidate_emotion(self, user_id: str) -> None:
+        if self.companion_emotion_service is None:
+            return
+        execution_context = get_emotion_execution_context()
+        candidate = (
+            execution_context.candidate
+            if execution_context is not None
+            else None
+        )
+        if candidate is None:
+            return
+        try:
+            self.companion_emotion_service.commit_candidate(
+                candidate,
+                expected_user_id=user_id,
+                expected_updated_at=execution_context.base_updated_at,
+            )
+        except Exception:
+            logger.exception(
+                "Companion emotion update failed for user %s",
+                user_id,
+            )
+
+    def _commit_candidate_avatar(self) -> None:
+        if self.avatar_service is None:
+            return
+        context = get_avatar_execution_context()
+        if context is None or context.candidate_state is None:
+            return
+        try:
+            self.avatar_service.commit_candidate(
+                context.candidate_state,
+                expected_avatar_id=self.avatar_id,
+                expected_updated_at=context.baseline_updated_at,
+                expected_exists=context.baseline_exists,
+            )
+        except Exception:
+            logger.exception("Avatar update failed for avatar %s", self.avatar_id)
+
+    def _bind_avatar_context(self):
+        try:
+            return bind_avatar_execution_context(
+                AvatarExecutionContext(
+                    avatar_state=AvatarState.default(
+                        avatar_id=self.avatar_id
+                    ),
+                    avatar_id=self.avatar_id,
+                )
+            )
+        except Exception:
+            logger.exception("Avatar request context is unavailable")
+            return None

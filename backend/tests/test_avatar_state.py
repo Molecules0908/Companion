@@ -1,4 +1,5 @@
 from dataclasses import FrozenInstanceError
+from datetime import UTC, datetime
 
 import pytest
 
@@ -89,3 +90,38 @@ def test_avatar_controller_protocol_accepts_conforming_object():
             return AvatarState.default()
 
     assert isinstance(FakeController(), AvatarController)
+
+
+def test_avatar_state_exposes_compatible_runtime_fields() -> None:
+    now = datetime(2026, 8, 3, tzinfo=UTC)
+    state = AvatarState(
+        status="thinking",
+        expression="happy",
+        action="wave",
+        avatar_id="avatar-a",
+        visibility="visible",
+        updated_at=now,
+    )
+
+    assert state.avatar_id == "avatar-a"
+    assert state.visibility == "visible"
+    assert state.updated_at == now
+    assert state.current_expression == "happy"
+    assert state.current_animation == "wave"
+
+
+def test_avatar_state_rejects_invalid_visibility_and_naive_time() -> None:
+    with pytest.raises(ValueError, match="visibility"):
+        AvatarState(
+            status="idle",
+            expression="neutral",
+            action="none",
+            visibility="unknown",
+        )
+    with pytest.raises(ValueError, match="updated_at"):
+        AvatarState(
+            status="idle",
+            expression="neutral",
+            action="none",
+            updated_at=datetime(2026, 8, 3),
+        )
