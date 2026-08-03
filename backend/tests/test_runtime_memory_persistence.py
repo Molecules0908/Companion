@@ -1,7 +1,7 @@
 import pytest
 
 from app.core.runtime.builder import build_runtime
-from app.modules.memory.sqlite_store import SQLiteMemoryStore
+from app.memory.sqlite_repository import SQLiteMemoryRepository
 
 
 @pytest.mark.anyio
@@ -25,7 +25,7 @@ async def test_builder_uses_independent_sqlite_memory_store(
     memory_store = memory_service.store
     task_store = runtime.orchestrator.task_service.store
 
-    assert isinstance(memory_store, SQLiteMemoryStore)
+    assert isinstance(memory_store, SQLiteMemoryRepository)
     assert memory_store.database_path == memory_path
     assert task_store.database_path == task_path
     assert memory_store.database_path != task_store.database_path

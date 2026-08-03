@@ -1,4 +1,5 @@
 from collections.abc import Callable
+import logging
 
 from app.core.action.models import ActionDecision
 from app.core.action.resolver import ActionResolver
@@ -36,6 +37,10 @@ from app.modules.task.service import TaskService
 from app.modules.task.progress import TaskProgressService
 from app.core.task.progress import TaskProgress
 from app.core.task.step import TaskStep
+from app.memory.intelligence import MemoryIntelligenceService
+
+
+logger = logging.getLogger(__name__)
 
 
 class ConversationOrchestrator:
@@ -67,6 +72,7 @@ class ConversationOrchestrator:
         conversation: ConversationProvider | None = None,
         knowledge_retriever: KnowledgeRetriever | None = None,
         avatar_controller: AvatarController | None = None,
+        memory_intelligence: MemoryIntelligenceService | None = None,
     ):
         self.memory = memory
         self.llm = llm
@@ -85,6 +91,7 @@ class ConversationOrchestrator:
         self.conversation = conversation
         self.knowledge_retriever = knowledge_retriever
         self.avatar_controller = avatar_controller
+        self.memory_intelligence = memory_intelligence
 
     def plan(self, goal: str) -> PlanningDecision:
         """Produce a plan through the configured Planner."""
@@ -142,6 +149,8 @@ class ConversationOrchestrator:
         Process one conversation turn.
         """
 
+        self._process_memory_intelligence(context.user_id, context.message)
+
         memories = await self.memory.retrieve(
             user_id=context.user_id,
             query=context.message,
@@ -179,6 +188,7 @@ class ConversationOrchestrator:
     ) -> AgentDecision:
         """Produce the next decision for an agent run."""
 
+        self._process_memory_intelligence(state.user_id, state.user_message)
         memories = await self.memory.retrieve_all(
             user_id=state.user_id,
         )
@@ -254,6 +264,17 @@ class ConversationOrchestrator:
             )
 
         return decision
+
+    def _process_memory_intelligence(self, user_id: str, message: str) -> None:
+        if self.memory_intelligence is None:
+            return
+        try:
+            self.memory_intelligence.process(user_id, message)
+        except Exception:
+            logger.exception(
+                "Memory intelligence failed for user %s",
+                user_id,
+            )
 
     def _build_prompt(
         self,
