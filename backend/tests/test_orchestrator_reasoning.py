@@ -105,6 +105,7 @@ def make_orchestrator(
     conversation=None,
     knowledge_retriever=None,
     avatar_controller=None,
+    context_assembler=None,
 ) -> ConversationOrchestrator:
     return ConversationOrchestrator(
         memory=memory or FakeMemory(),
@@ -116,7 +117,30 @@ def make_orchestrator(
         conversation=conversation,
         knowledge_retriever=knowledge_retriever,
         avatar_controller=avatar_controller,
+        context_assembler=context_assembler,
     )
+
+
+class RecordingContextAssembler:
+    def __init__(self) -> None:
+        self.calls = []
+
+    async def assemble(self, state, **values):
+        self.calls.append((state, values))
+        return AgentContext(
+            user_id=state.user_id,
+            conversation_id=state.conversation_id,
+            message=state.user_message,
+            memories=["assembled memory"],
+            personality=None,
+            emotion=None,
+            tools=values["tools"],
+            observations=list(state.tool_results),
+            tasks=values["tasks"],
+            avatar_state=values["avatar_state_factory"](),
+            voice_context=values["voice_context_factory"](),
+            knowledge_context=values["knowledge_context"],
+        )
 
 
 class LegacyPersonalityProvider:
@@ -245,6 +269,31 @@ async def test_reason_passes_agent_state_and_memory_to_llm():
     assert "calculator" in prompt
     assert "2 + 2" in prompt
     assert "4" in prompt
+
+
+@pytest.mark.anyio
+async def test_reason_delegates_agent_context_assembly():
+    assembler = RecordingContextAssembler()
+    llm = FakeLLM("Done")
+    orchestrator = make_orchestrator(
+        llm,
+        context_assembler=assembler,
+    )
+    state = make_state()
+
+    decision = await orchestrator.reason(state)
+
+    assert decision == FinalAnswer(response="Done")
+    assert len(assembler.calls) == 1
+    assembled_state, values = assembler.calls[0]
+    assert assembled_state is state
+    assert values["profile"] is None
+    assert values["tools"] == []
+    assert values["tasks"] == []
+    assert callable(values["avatar_state_factory"])
+    assert callable(values["voice_context_factory"])
+    assert values["knowledge_context"] == []
+    assert "assembled memory" in llm.prompts[0]
 
 
 @pytest.mark.anyio

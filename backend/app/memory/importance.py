@@ -15,6 +15,7 @@ class RuleBasedImportanceEvaluator:
         MemoryType.GOAL: 0.8,
         MemoryType.PREFERENCE: 0.75,
         MemoryType.HABIT: 0.7,
+        MemoryType.EXPERIENCE: 0.65,
     }
 
     def evaluate(self, candidate: MemoryCandidate) -> float:

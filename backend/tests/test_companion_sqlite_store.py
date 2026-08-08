@@ -4,7 +4,11 @@ import sqlite3
 
 import pytest
 
-from app.core.companion import CompanionProfile
+from app.core.companion import (
+    AvatarReference,
+    CompanionProfile,
+    VoiceReference,
+)
 from app.core.companion.personality import PersonalityTraits, SpeakingStyle
 from app.modules.companion.sqlite_store import (
     SQLiteCompanionStore,
@@ -106,6 +110,24 @@ def test_sqlite_store_round_trips_v079_personality_fields(tmp_path):
     assert SQLiteCompanionStore(store.database_path).get(profile.companion_id) == profile
 
 
+def test_sqlite_store_round_trips_identity_references(tmp_path) -> None:
+    store = SQLiteCompanionStore(tmp_path / "companion.db")
+    profile = CompanionProfile(
+        name="Momo",
+        personality="warm",
+        speaking_style="friendly",
+        voice_reference=VoiceReference(
+            voice_id="test_voice",
+            provider="cosyvoice",
+        ),
+        avatar_reference=AvatarReference(avatar_id="momo"),
+    )
+
+    store.save(profile)
+
+    assert SQLiteCompanionStore(store.database_path).get(profile.companion_id) == profile
+
+
 def test_sqlite_store_migrates_old_profile_with_defaults(tmp_path):
     path = tmp_path / "legacy-companion.db"
     now = datetime.now(UTC).isoformat()
@@ -133,3 +155,11 @@ def test_sqlite_store_migrates_old_profile_with_defaults(tmp_path):
     assert restored.identity == "温暖可靠的 AI 伙伴"
     assert restored.traits == PersonalityTraits()
     assert restored.style == SpeakingStyle(tone="warm")
+    assert restored.voice_reference is None
+    assert restored.avatar_reference is None
+    with sqlite3.connect(path) as connection:
+        columns = {
+            row[1]
+            for row in connection.execute("PRAGMA table_info(companion_profiles)")
+        }
+    assert {"voice_reference_json", "avatar_reference_json"} <= columns

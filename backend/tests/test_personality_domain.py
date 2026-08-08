@@ -2,8 +2,9 @@ from dataclasses import FrozenInstanceError, asdict
 
 import pytest
 
-from app.core.companion import CompanionProfile
+from app.core.companion import AvatarReference, CompanionProfile, VoiceReference
 from app.core.companion.personality import PersonalityTraits, SpeakingStyle
+from app.modules.personality.context import PersonalityContextBuilder
 
 
 def test_personality_traits_have_stable_defaults_and_are_frozen() -> None:
@@ -71,3 +72,23 @@ def test_companion_profile_freezes_collection_inputs() -> None:
 
     assert profile.behavior_rules == ("Be honest",)
     assert profile.preferences == ("concise answers",)
+
+
+def test_personality_context_builder_preserves_identity_references() -> None:
+    voice_reference = VoiceReference(
+        voice_id="test_voice",
+        provider="cosyvoice",
+    )
+    avatar_reference = AvatarReference(avatar_id="momo")
+    profile = CompanionProfile(
+        name="Momo",
+        personality="warm",
+        speaking_style="friendly",
+        voice_reference=voice_reference,
+        avatar_reference=avatar_reference,
+    )
+
+    context = PersonalityContextBuilder().build(profile)
+
+    assert context.voice_reference is voice_reference
+    assert context.avatar_reference is avatar_reference

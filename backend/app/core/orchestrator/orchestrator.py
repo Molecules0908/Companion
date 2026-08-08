@@ -74,6 +74,7 @@ from app.modules.task.progress import TaskProgressService
 from app.core.task.progress import TaskProgress
 from app.core.task.step import TaskStep
 from app.memory.intelligence import MemoryIntelligenceService
+from app.modules.context.assembler import ContextAssembler
 
 
 logger = logging.getLogger(__name__)
@@ -122,6 +123,7 @@ class ConversationOrchestrator:
         voice: VoiceProfileProvider | None = None,
         voice_style_policy: VoiceStylePolicy | None = None,
         voice_id: str = "default",
+        context_assembler: ContextAssembler | None = None,
     ):
         self.memory = memory
         self.llm = llm
@@ -164,6 +166,7 @@ class ConversationOrchestrator:
         self.voice = voice
         self.voice_style_policy = voice_style_policy
         self.voice_id = voice_id
+        self.context_assembler = context_assembler
 
     def plan(self, goal: str) -> PlanningDecision:
         """Produce a plan through the configured Planner."""
@@ -262,10 +265,6 @@ class ConversationOrchestrator:
         """Produce the next decision for an agent run."""
 
         self._process_memory_intelligence(state.user_id, state.user_message)
-        memories = await self.memory.retrieve_all(
-            user_id=state.user_id,
-        )
-        relationship = self._get_relationship_context(state.user_id)
         definitions = (
             self.tool_definitions()
             if self.tool_definitions is not None
@@ -274,29 +273,9 @@ class ConversationOrchestrator:
         companion_context = (
             get_companion_execution_context()
         )
-        personality = self._get_personality_context(
-            state.user_id,
-            profile=(companion_context.profile if companion_context else None),
-        )
-        emotion = self._get_emotion_context(
-            state.user_id,
-            state.user_message,
-        )
-        avatar_state = self._get_avatar_state()
-        voice_context = self._get_voice_context(state.user_id)
         tasks = (
             self.task_service.list_tasks(state.user_id)
             if self.task_service
-            else []
-        )
-        conversation_history = (
-            self.conversation.get_recent_messages(
-                state.conversation_id,
-                state.user_id,
-                limit=10,
-                exclude_message_id=state.current_message_id,
-            )
-            if self.conversation
             else []
         )
         knowledge_context = (
@@ -307,23 +286,68 @@ class ConversationOrchestrator:
             if self.knowledge_retriever is not None
             else []
         )
-        context = AgentContext(
-            user_id=state.user_id,
-            conversation_id=state.conversation_id,
-            message=state.user_message,
-            memories=memories,
-            personality=personality,
-            relationship=relationship,
-            avatar_state=avatar_state,
-            voice_context=voice_context,
-            emotion=emotion,
-            tools=definitions,
-            observations=list(state.tool_results),
-            tasks=tasks,
-            conversation_history=conversation_history,
-            emotion_state=state.emotion_state,
-            knowledge_context=knowledge_context,
-        )
+        if self.context_assembler is not None:
+            context = await self.context_assembler.assemble(
+                state,
+                profile=(
+                    companion_context.profile
+                    if companion_context is not None
+                    else None
+                ),
+                tools=definitions,
+                tasks=tasks,
+                avatar_state_factory=self._get_avatar_state,
+                voice_context_factory=(
+                    lambda: self._get_voice_context(state.user_id)
+                ),
+                knowledge_context=knowledge_context,
+            )
+        else:
+            personality = self._get_personality_context(
+                state.user_id,
+                profile=(
+                    companion_context.profile
+                    if companion_context is not None
+                    else None
+                ),
+            )
+            memories = await self.memory.retrieve_all(
+                user_id=state.user_id,
+            )
+            relationship = self._get_relationship_context(state.user_id)
+            emotion = self._get_emotion_context(
+                state.user_id,
+                state.user_message,
+            )
+            avatar_state = self._get_avatar_state()
+            voice_context = self._get_voice_context(state.user_id)
+            conversation_history = (
+                self.conversation.get_recent_messages(
+                    state.conversation_id,
+                    state.user_id,
+                    limit=10,
+                    exclude_message_id=state.current_message_id,
+                )
+                if self.conversation
+                else []
+            )
+            context = AgentContext(
+                user_id=state.user_id,
+                conversation_id=state.conversation_id,
+                message=state.user_message,
+                memories=memories,
+                personality=personality,
+                relationship=relationship,
+                avatar_state=avatar_state,
+                voice_context=voice_context,
+                emotion=emotion,
+                tools=definitions,
+                observations=list(state.tool_results),
+                tasks=tasks,
+                conversation_history=conversation_history,
+                emotion_state=state.emotion_state,
+                knowledge_context=knowledge_context,
+            )
         if self.agent_brain is not None:
             decision = await self.agent_brain.reason(context)
         else:

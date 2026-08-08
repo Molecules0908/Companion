@@ -10,8 +10,9 @@ from app.memory.extractor import MemoryCandidate, MemoryExtractor, RuleBasedMemo
 from app.memory.importance import MemoryImportanceEvaluator, RuleBasedImportanceEvaluator
 from app.memory.intelligence import MemoryIntelligenceService
 from app.memory.lifecycle import MemoryLifecycleService
-from app.memory.policy import DefaultMemoryPolicy, MemoryPolicy
+from app.memory.policy import DefaultMemoryPolicy, MemoryDecision, MemoryPolicy
 from app.memory.provider import AgentMemoryProvider
+from app.memory.retrieval import MemoryRetriever
 from app.memory.repository import MemoryRepository
 from app.memory.service import MemoryService
 from app.memory.sqlite_repository import SQLiteMemoryRepository
@@ -33,8 +34,10 @@ __all__ = [
     "MemoryIntelligenceService",
     "MemoryLifecycleService",
     "DefaultMemoryPolicy",
+    "MemoryDecision",
     "MemoryPolicy",
     "MemoryRepository",
+    "MemoryRetriever",
     "MemoryService",
     "MemoryType",
     "MemoryValidationError",

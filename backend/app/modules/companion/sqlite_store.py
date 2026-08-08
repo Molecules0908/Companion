@@ -7,7 +7,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from app.core.companion import CompanionProfile
+from app.core.companion import (
+    AvatarReference,
+    CompanionProfile,
+    VoiceReference,
+)
 from app.core.companion.personality import PersonalityTraits, SpeakingStyle
 
 
@@ -36,10 +40,12 @@ class SQLiteCompanionStore:
                     style_json,
                     behavior_rules_json,
                     preferences_json,
+                    voice_reference_json,
+                    avatar_reference_json,
                     created_at,
                     updated_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 self._values(profile),
             )
@@ -61,6 +67,8 @@ class SQLiteCompanionStore:
                     style_json,
                     behavior_rules_json,
                     preferences_json,
+                    voice_reference_json,
+                    avatar_reference_json,
                     created_at,
                     updated_at
                 FROM companion_profiles
@@ -84,6 +92,8 @@ class SQLiteCompanionStore:
                     style_json,
                     behavior_rules_json,
                     preferences_json,
+                    voice_reference_json,
+                    avatar_reference_json,
                     created_at,
                     updated_at
                 FROM companion_profiles
@@ -107,6 +117,8 @@ class SQLiteCompanionStore:
                     style_json = ?,
                     behavior_rules_json = ?,
                     preferences_json = ?,
+                    voice_reference_json = ?,
+                    avatar_reference_json = ?,
                     updated_at = ?
                 WHERE companion_id = ?
                 """,
@@ -119,6 +131,8 @@ class SQLiteCompanionStore:
                     json.dumps(asdict(profile.style), ensure_ascii=False),
                     json.dumps(profile.behavior_rules, ensure_ascii=False),
                     json.dumps(profile.preferences, ensure_ascii=False),
+                    self._serialize_reference(profile.voice_reference),
+                    self._serialize_reference(profile.avatar_reference),
                     self._serialize(profile.updated_at),
                     profile.companion_id,
                 ),
@@ -150,6 +164,8 @@ class SQLiteCompanionStore:
                     style_json TEXT NOT NULL DEFAULT '{}',
                     behavior_rules_json TEXT NOT NULL DEFAULT '[]',
                     preferences_json TEXT NOT NULL DEFAULT '[]',
+                    voice_reference_json TEXT DEFAULT NULL,
+                    avatar_reference_json TEXT DEFAULT NULL,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 )
@@ -167,6 +183,8 @@ class SQLiteCompanionStore:
                 "style_json": "TEXT NOT NULL DEFAULT '{}'",
                 "behavior_rules_json": "TEXT NOT NULL DEFAULT '[]'",
                 "preferences_json": "TEXT NOT NULL DEFAULT '[]'",
+                "voice_reference_json": "TEXT DEFAULT NULL",
+                "avatar_reference_json": "TEXT DEFAULT NULL",
             }
             for name, definition in additions.items():
                 if name not in columns:
@@ -178,7 +196,7 @@ class SQLiteCompanionStore:
     def _values(
         cls,
         profile: CompanionProfile,
-    ) -> tuple[str, ...]:
+    ) -> tuple[Any, ...]:
         return (
             profile.companion_id,
             profile.name,
@@ -189,6 +207,8 @@ class SQLiteCompanionStore:
             json.dumps(asdict(profile.style), ensure_ascii=False),
             json.dumps(profile.behavior_rules, ensure_ascii=False),
             json.dumps(profile.preferences, ensure_ascii=False),
+            cls._serialize_reference(profile.voice_reference),
+            cls._serialize_reference(profile.avatar_reference),
             cls._serialize(profile.created_at),
             cls._serialize(profile.updated_at),
         )
@@ -196,6 +216,14 @@ class SQLiteCompanionStore:
     @staticmethod
     def _serialize(value: datetime) -> str:
         return value.astimezone(UTC).isoformat()
+
+    @staticmethod
+    def _serialize_reference(value: object | None) -> str | None:
+        return (
+            json.dumps(asdict(value), ensure_ascii=False)
+            if value is not None
+            else None
+        )
 
     @staticmethod
     def _row_to_profile(
@@ -217,6 +245,16 @@ class SQLiteCompanionStore:
             ),
             behavior_rules=tuple(json.loads(values["behavior_rules_json"])),
             preferences=tuple(json.loads(values["preferences_json"])),
+            voice_reference=(
+                VoiceReference(**json.loads(values["voice_reference_json"]))
+                if values["voice_reference_json"] is not None
+                else None
+            ),
+            avatar_reference=(
+                AvatarReference(**json.loads(values["avatar_reference_json"]))
+                if values["avatar_reference_json"] is not None
+                else None
+            ),
             created_at=datetime.fromisoformat(
                 values["created_at"]
             ).astimezone(UTC),

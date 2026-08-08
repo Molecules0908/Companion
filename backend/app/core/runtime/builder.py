@@ -46,6 +46,7 @@ from app.modules.companion.service import CompanionService
 from app.modules.companion.sqlite_store import (
     SQLiteCompanionStore,
 )
+from app.modules.context import ContextAssembler
 from app.modules.planning.bridge import PlanTaskBridge
 
 from app.modules.personality.loader import PersonalityLoader
@@ -313,6 +314,16 @@ def build_runtime(
     # Output
     output = DummyOutput()
 
+    # Agent context assembly
+    context_assembler = ContextAssembler(
+        memory=memory,
+        personality=personality,
+        relationship=relationship,
+        emotion=emotion,
+        emotion_policy=emotion_policy,
+        conversation=conversation,
+    )
+
     # Tasks
     task_store = SQLiteTaskStore(
         settings.task_database_path
@@ -389,6 +400,7 @@ def build_runtime(
         conversation=conversation,
         avatar_controller=avatar_controller,
         memory_intelligence=memory_intelligence,
+        context_assembler=context_assembler,
     )
 
     # Agent

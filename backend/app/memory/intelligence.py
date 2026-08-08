@@ -24,14 +24,14 @@ class MemoryIntelligenceService:
         self.service = service
         self.extractor = extractor or RuleBasedMemoryExtractor()
         self.evaluator = evaluator or RuleBasedImportanceEvaluator()
-        self.policy = policy or DefaultMemoryPolicy()
+        self.policy = policy or DefaultMemoryPolicy(evaluator=self.evaluator)
         self.lifecycle = lifecycle or MemoryLifecycleService(service)
 
     def process(self, user_id: str, text: str) -> list[Memory]:
         results: list[Memory] = []
         for candidate in self.extractor.extract(text):
-            importance = self.evaluator.evaluate(candidate)
-            if not self.policy.should_save(candidate, importance):
+            decision = self.policy.decide(candidate)
+            if not decision.should_store:
                 continue
             existing = next(
                 (
@@ -49,9 +49,9 @@ class MemoryIntelligenceService:
                 continue
             results.append(
                 self.service.create_memory(
-                    type=candidate.type,
+                    type=decision.memory_type,
                     content=candidate.content,
-                    importance=importance,
+                    importance=decision.importance,
                     metadata=candidate.metadata,
                     user_id=user_id,
                 )

@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from app.core.companion.personality import PersonalityTraits, SpeakingStyle
+from app.core.companion.references import AvatarReference, VoiceReference
 
 
 def _new_id() -> str:
@@ -25,6 +26,8 @@ class CompanionProfile:
     style: SpeakingStyle | None = None
     behavior_rules: tuple[str, ...] = ()
     preferences: tuple[str, ...] = ()
+    voice_reference: VoiceReference | None = None
+    avatar_reference: AvatarReference | None = None
     companion_id: str = field(default_factory=_new_id)
     created_at: datetime = field(default_factory=_utc_now)
     updated_at: datetime = field(default_factory=_utc_now)
@@ -38,6 +41,16 @@ class CompanionProfile:
             object.__setattr__(self, "style", SpeakingStyle(tone=self.speaking_style))
         if not isinstance(self.style, SpeakingStyle):
             raise TypeError("style must be SpeakingStyle")
+        if self.voice_reference is not None and not isinstance(
+            self.voice_reference,
+            VoiceReference,
+        ):
+            raise TypeError("voice_reference must be VoiceReference or None")
+        if self.avatar_reference is not None and not isinstance(
+            self.avatar_reference,
+            AvatarReference,
+        ):
+            raise TypeError("avatar_reference must be AvatarReference or None")
         object.__setattr__(self, "identity", self.identity.strip())
         object.__setattr__(
             self,
