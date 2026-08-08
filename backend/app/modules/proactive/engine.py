@@ -52,6 +52,18 @@ class ProactiveEngine:
         self,
         trigger: TriggerSignal,
     ) -> ProactiveDecision:
+        decision = self.policy.decide(trigger)
+        if not decision.should_send:
+            return decision
+        await self.handle_approved_contextual(trigger)
+        return decision
+
+    async def handle_approved_contextual(
+        self,
+        trigger: TriggerSignal,
+    ) -> None:
+        """Generate and deliver a trigger already approved by this policy."""
+
         if self.context_builder is None:
             raise ProactiveConfigurationError(
                 "context builder is not configured"
@@ -60,9 +72,6 @@ class ProactiveEngine:
             raise ProactiveConfigurationError(
                 "generator is not configured"
             )
-        decision = self.policy.decide(trigger)
-        if not decision.should_send:
-            return decision
         context = await self.context_builder.build(trigger)
         generated = self.generator.generate(context)
         content = await generated if isawaitable(generated) else generated
@@ -73,4 +82,3 @@ class ProactiveEngine:
                 content=content,
             )
         )
-        return decision

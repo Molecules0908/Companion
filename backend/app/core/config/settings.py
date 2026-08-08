@@ -61,6 +61,10 @@ class Settings:
     # Vision persistence
     vision_database_path: str = "data/vision.db"
 
+    # Proactive runtime is independently enabled and defaults off
+    proactive_enabled: bool = False
+    proactive_channel: str = "desktop"
+
 
 def get_settings() -> Settings:
     """
@@ -135,5 +139,14 @@ def get_settings() -> Settings:
         vision_database_path=os.getenv(
             "VISION_DATABASE_PATH",
             "data/vision.db",
+        ),
+        proactive_enabled=os.getenv(
+            "PROACTIVE_ENABLED",
+            "false",
+        ).strip().lower()
+        in {"1", "true", "yes", "on"},
+        proactive_channel=os.getenv(
+            "PROACTIVE_CHANNEL",
+            "desktop",
         ),
     )

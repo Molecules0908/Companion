@@ -5,10 +5,10 @@
 - Stage: **v0.5 Living Companion**
 - Milestone: **Production Proactive Runtime**
 - Document status: **Design Complete**
-- Runtime status: **Not Implemented**
+- Runtime status: **Current Foundation / Durable Adapters Remaining**
 - Related decisions: [ADR-004](ADR/004_proactive_boundary.md), [ADR-005](ADR/005_proactive_runtime.md)
 
-本文档定义 Companion 主动行为基础如何演进为默认关闭、用户授权、频率受控、可恢复且可审计的生产运行时。本文只描述目标架构，不表示 Scheduler、真实 Delivery Adapter 或用户反馈闭环已经实现。
+本文档定义 Companion 主动行为基础如何演进为默认关闭、用户授权、频率受控、可恢复且可审计的生产运行时。独立 Runtime、显式 ingress、状态规则和可选生产装配已经实现；Scheduler、持久化 State Adapter、真实 Delivery Adapter 和用户反馈闭环尚未实现。
 
 ## 1. Current State
 
@@ -36,33 +36,33 @@ ProactiveMessageGenerator
 ProactiveMessageDeliveryPort
 ```
 
-当前 Proactive Engine 未在生产 Composition Root 中装配，也没有生产 ingress 或自动执行机制。因此它是可测试的 Domain Foundation，不是已上线的主动陪伴 Runtime。
+当前 Proactive Engine 已由独立 `ProactiveRuntime` 包装，并可在生产 Composition Root 中显式装配。`CompanionRuntime.submit_proactive()` 提供受控 ingress；系统默认关闭，启用时要求显式 Delivery Port 与 State Repository。当前没有 Scheduler，因此不会自动执行。
 
 ## 2. Production Gap
 
-### 2.1 No Runtime Lifecycle
+### 2.1 Remaining Runtime Lifecycle
 
-当前没有拥有主动运行生命周期的组件，尚未定义启动、停止、健康、关闭排空、重启恢复和后台任务取消。`CompanionRuntime` 仍以响应式 Chat 为主，Proactive Engine 只能被测试或调用方显式创建。
+`ProactiveRuntime` 已拥有单次显式执行边界和 failure isolation，但尚未实现 Worker 启动、停止、健康、关闭排空、重启恢复和后台任务取消。这些能力随未来 Scheduler/Worker 引入，不能由当前显式 ingress 冒充。
 
-### 2.2 No Consent
+### 2.2 Consent Foundation / Persistence Remaining
 
-当前没有按用户持久化的 opt-in、pause、opt-out 或渠道授权。生产主动行为必须默认关闭；系统级 enable 不能替代用户级授权。
+`ProactivePreference` 与 consent/pause/channel 规则已经实现；生产主动行为默认关闭，系统级 enable 不能替代用户级授权。当前缺少持久化 Adapter 和用户设置 API/UI。
 
-### 2.3 No Frequency Control
+### 2.3 Frequency Foundation / Persistence Remaining
 
-当前 Policy 没有 quiet hours、timezone、per-user cooldown、trigger type/subject cooldown、daily budget 或连续忽略退避。仅有 priority/silent 不足以构成低打扰策略。
+quiet hours、timezone、per-user cooldown 和 daily budget 已由 `ProactiveStateService` 与 Runtime 执行；trigger type/subject 级 cooldown、持久化恢复和连续忽略退避仍属于后续闭环。
 
-### 2.4 No Operational State
+### 2.4 Operational State Foundation / Durable Adapter Remaining
 
-当前没有独立的 Proactive operational state 真源，无法表示最近评估、最近允许、最近投递、预算计数、subject cooldown、执行租约或暂停状态。
+Proactive Domain 已拥有 Preference、Runtime State 和 Delivery Record 模型、Service 与 Repository contracts，可表示评估、投递、预算、cooldown、lease 和暂停状态。当前只有显式注入契约与进程内测试 Adapter，没有数据库 Adapter。
 
-### 2.5 No Idempotency
+### 2.5 Idempotency Foundation / Cross-process Persistence Remaining
 
-当前 Trigger 和 Message 没有稳定的 signal ID、subject key 或 idempotency key，也没有原子 claim。重复扫描、并发 ingress、进程重启或 Delivery retry 都可能造成重复生成和重复投递。
+Trigger 已有稳定 `signal_id`，Delivery Repository 定义原子 `create_if_absent`，Runtime State 定义 lease claim。单 Repository 实例内可防止重复与并发执行；跨进程幂等和重启恢复依赖尚未实现的持久化 Adapter。
 
-### 2.6 No Delivery State
+### 2.6 Delivery State Foundation / Real Adapter Remaining
 
-当前 Delivery Port 返回 `None`，没有 pending、delivering、delivered、failed、expired 等状态，也没有 attempt、bounded retry、错误分类或 delivery receipt。
+Delivery Record 和 pending、ready、delivering、delivered、failed、expired 状态转换已经实现，并具有 expiry、bounded retry 与错误分类规则。真实 Delivery Adapter、provider receipt 和异步 retry 执行仍未实现。
 
 ## 3. Target Architecture
 
@@ -401,4 +401,3 @@ Production Proactive Runtime v0.1 必须始终满足：
 8. Trigger 内部原因与用户可见正文分离；
 9. Proactive 故障不破坏 Reactive Chat；
 10. 只有真实 Composition、Adapter、测试和用户闭环存在时，才更新 Current 状态。
-

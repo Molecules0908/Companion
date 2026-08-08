@@ -30,7 +30,7 @@ class ProactiveContextBuilder:
         identity = self.identity_resolver.resolve(self.companion_id)
         memories = await self.memory.retrieve(
             trigger.user_id,
-            trigger.reason,
+            trigger.context_hint or trigger.reason_code or trigger.reason,
         )
         relationship = self.relationship.get_relationship(trigger.user_id)
         emotion = self.emotion.get_emotion(trigger.user_id)

@@ -3,6 +3,7 @@ from enum import Enum
 from math import isfinite
 from types import MappingProxyType
 from typing import Any, Mapping
+from uuid import uuid4
 
 
 class TriggerType(str, Enum):
@@ -25,9 +26,33 @@ class TriggerSignal:
     user_id: str
     trigger_type: TriggerType
     reason: str
+    signal_id: str = field(default_factory=lambda: str(uuid4()))
+    reason_code: str | None = None
+    context_hint: str | None = None
+    subject_type: str | None = None
+    subject_id: str | None = None
     metadata: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        if not isinstance(self.signal_id, str) or not self.signal_id.strip():
+            raise ValueError("signal_id must be non-empty text")
+        object.__setattr__(self, "signal_id", self.signal_id.strip())
+        if self.reason_code is not None:
+            if not isinstance(self.reason_code, str) or not self.reason_code.strip():
+                raise ValueError("reason_code must be non-empty text when provided")
+            object.__setattr__(self, "reason_code", self.reason_code.strip())
+        if self.context_hint is not None:
+            if not isinstance(self.context_hint, str) or not self.context_hint.strip():
+                raise ValueError("context_hint must be non-empty text when provided")
+            object.__setattr__(self, "context_hint", self.context_hint.strip())
+        if (self.subject_type is None) != (self.subject_id is None):
+            raise ValueError("subject_type and subject_id must be provided together")
+        for name in ("subject_type", "subject_id"):
+            value = getattr(self, name)
+            if value is not None:
+                if not isinstance(value, str) or not value.strip():
+                    raise ValueError(f"{name} must be non-empty text when provided")
+                object.__setattr__(self, name, value.strip())
         object.__setattr__(self, "metadata", _immutable_metadata(self.metadata))
 
 

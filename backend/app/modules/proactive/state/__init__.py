@@ -12,6 +12,11 @@ from app.modules.proactive.state.repository import (
     ProactivePreferenceRepository,
     ProactiveRuntimeStateRepository,
 )
+from app.modules.proactive.state.in_memory_repository import (
+    InMemoryProactiveDeliveryRepository,
+    InMemoryProactivePreferenceRepository,
+    InMemoryProactiveRuntimeStateRepository,
+)
 from app.modules.proactive.state.service import (
     InvalidDeliveryTransition,
     LeaseConflict,
@@ -23,6 +28,9 @@ __all__ = [
     "DeliveryCreateResult",
     "DeliveryStatus",
     "InvalidDeliveryTransition",
+    "InMemoryProactiveDeliveryRepository",
+    "InMemoryProactivePreferenceRepository",
+    "InMemoryProactiveRuntimeStateRepository",
     "LeaseClaimResult",
     "LeaseConflict",
     "ProactiveDeliveryRepository",

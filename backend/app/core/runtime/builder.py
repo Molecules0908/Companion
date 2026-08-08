@@ -43,10 +43,24 @@ from app.modules.conversation.sqlite_store import (
     SQLiteConversationStore,
 )
 from app.modules.companion.service import CompanionService
+from app.modules.companion.identity import IdentityResolver
 from app.modules.companion.sqlite_store import (
     SQLiteCompanionStore,
 )
 from app.modules.context import ContextAssembler
+from app.modules.proactive.context_builder import ProactiveContextBuilder
+from app.modules.proactive.delivery import ProactiveMessageDeliveryPort
+from app.modules.proactive.engine import ProactiveEngine
+from app.modules.proactive.generator import ProactiveMessageGenerator
+from app.modules.proactive.llm_generator import LLMProactiveGenerator
+from app.modules.proactive.policy import DefaultProactivePolicy
+from app.modules.proactive.runtime import ProactiveRuntime
+from app.modules.proactive.state import (
+    ProactiveDeliveryRepository,
+    ProactivePreferenceRepository,
+    ProactiveRuntimeStateRepository,
+    ProactiveStateService,
+)
 from app.modules.planning.bridge import PlanTaskBridge
 
 from app.modules.personality.loader import PersonalityLoader
@@ -186,6 +200,14 @@ def build_chat_service(
 def build_runtime(
     settings: Settings | None = None,
     http_client: HTTPClient | None = None,
+    *,
+    proactive_delivery: ProactiveMessageDeliveryPort | None = None,
+    proactive_generator: ProactiveMessageGenerator | None = None,
+    proactive_preference_repository: ProactivePreferenceRepository | None = None,
+    proactive_runtime_state_repository: ProactiveRuntimeStateRepository | None = None,
+    proactive_delivery_repository: ProactiveDeliveryRepository | None = None,
+    proactive_clock=None,
+    proactive_id_factory=None,
 ) -> CompanionRuntime:
     """
     Build complete Companion runtime.
@@ -246,11 +268,12 @@ def build_runtime(
         settings.companion_database_path
     )
     companion_service = CompanionService(companion_store)
-    if companion_service.get_default_profile() is None:
+    profile = companion_service.get_default_profile()
+    if profile is None:
         legacy = PersonalityLoader(
             "app/core/config/personality.json"
         ).load()
-        companion_service.create_companion(
+        profile = companion_service.create_companion(
             legacy.name,
             ", ".join(legacy.traits),
             legacy.style,
@@ -413,9 +436,62 @@ def build_runtime(
         agent_loop
     )
 
+    # Optional proactive runtime. Construction has no worker or scheduler side effects.
+    proactive_runtime = None
+    if settings.proactive_enabled:
+        if proactive_delivery is None:
+            raise ValueError(
+                "proactive delivery port is required when proactive is enabled"
+            )
+        if (
+            proactive_preference_repository is None
+            or proactive_runtime_state_repository is None
+            or proactive_delivery_repository is None
+        ):
+            raise ValueError(
+                "proactive state repositories are required when proactive is enabled"
+            )
+        if emotion is None:
+            raise RuntimeError(
+                "proactive runtime requires the configured emotion provider"
+            )
+        proactive_context = ProactiveContextBuilder(
+            companion_id=profile.companion_id,
+            identity_resolver=IdentityResolver(companion_store),
+            memory=memory,
+            relationship=relationship,
+            emotion=emotion,
+        )
+        proactive_engine = ProactiveEngine(
+            policy=DefaultProactivePolicy(),
+            context_builder=proactive_context,
+            generator=(
+                proactive_generator
+                if proactive_generator is not None
+                else LLMProactiveGenerator(llm)
+            ),
+            delivery=proactive_delivery,
+        )
+        runtime_kwargs = {}
+        if proactive_clock is not None:
+            runtime_kwargs["clock"] = proactive_clock
+        if proactive_id_factory is not None:
+            runtime_kwargs["id_factory"] = proactive_id_factory
+        proactive_runtime = ProactiveRuntime(
+            enabled=True,
+            channel=settings.proactive_channel,
+            engine=proactive_engine,
+            state_service=ProactiveStateService(),
+            preference_repository=proactive_preference_repository,
+            runtime_state_repository=proactive_runtime_state_repository,
+            delivery_repository=proactive_delivery_repository,
+            **runtime_kwargs,
+        )
+
     # Runtime
     return CompanionRuntime(
         orchestrator=orchestrator,
         event_bus=event_bus,
         agent_controller=agent_controller,
+        proactive_runtime=proactive_runtime,
     )

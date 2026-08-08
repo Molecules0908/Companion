@@ -48,6 +48,16 @@ class ProactiveRuntimeStateRepository(Protocol):
         ],
     ) -> ProactiveRuntimeState: ...
 
+    def account_delivery(
+        self,
+        user_id: str,
+        delivery_id: str,
+        transition: Callable[
+            [ProactiveRuntimeState | None],
+            ProactiveRuntimeState,
+        ],
+    ) -> ProactiveRuntimeState: ...
+
 
 @runtime_checkable
 class ProactiveDeliveryRepository(Protocol):
@@ -57,6 +67,11 @@ class ProactiveDeliveryRepository(Protocol):
         self,
         idempotency_key: str,
     ) -> ProactiveDeliveryRecord | None: ...
+
+    def list_delivered(
+        self,
+        user_id: str,
+    ) -> tuple[ProactiveDeliveryRecord, ...]: ...
 
     def save(self, record: ProactiveDeliveryRecord) -> None: ...
 

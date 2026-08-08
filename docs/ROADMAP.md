@@ -225,15 +225,17 @@ Reactive + Proactive Companion
 
 #### Production Proactive Runtime Integration
 
-**Status: Current / Remaining**
+**Status: Current Foundation Complete / Durable Integration Remaining**
 
-- 在生产 Composition Root 中装配 Proactive Engine；
-- 建立明确、可测试的 Trigger ingress；
-- 默认关闭并由配置/授权启用；
-- 保持 Reactive Chat 与 Proactive Runtime 隔离；
-- 定义幂等、并发和失败行为。
+- [x] 在生产 Composition Root 中可选装配独立 Proactive Runtime；
+- [x] 建立明确、可测试的 `submit(trigger)` ingress；
+- [x] 默认关闭并由配置与用户授权共同启用；
+- [x] 保持 Reactive Chat 与 Proactive Runtime 隔离；
+- [x] 定义 consent、quiet hours、cooldown、budget、幂等、lease 和失败行为；
+- [ ] 实现持久化 Proactive State Repository Adapter 与重启恢复；
+- [ ] 接入 Scheduler 或其他生产 Trigger Adapter。
 
-当前事实：Proactive Domain 可被显式测试和调用，但尚未被默认生产 Runtime 自动执行。
+当前事实：Proactive Domain 已具备独立 Runtime、显式 ingress、state-aware execution、Delivery Record 与生产 Composition 验证。它保持默认关闭；启用时必须显式提供 Delivery Port 和 State Repository Adapter。当前没有 Scheduler、数据库 Adapter 或真实 Delivery，因此不会自动执行，也不具备跨进程持久化。
 
 #### Delivery Pipeline
 

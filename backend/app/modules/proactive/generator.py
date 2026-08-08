@@ -18,5 +18,5 @@ class FakeProactiveGenerator:
     def generate(self, context: ProactiveContext) -> str:
         return (
             f"{context.identity.profile.name}: "
-            f"{context.trigger.reason}"
+            f"{context.trigger.reason_code or context.trigger.reason}"
         )

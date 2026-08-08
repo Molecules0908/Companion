@@ -25,6 +25,7 @@
 - [ADR-002 Memory Architecture](ADR/002_memory_architecture.md)：确定 `app.memory` 是唯一生产 Memory 架构，旧 Memory 模块仅作为兼容层。
 - [ADR-003 Context Assembler](ADR/003_context_assembler.md)：确定 `ContextAssembler` 是 Runtime Context 的生产装配边界，并说明与 Orchestrator fallback 的迁移关系。
 - [ADR-004 Proactive Boundary](ADR/004_proactive_boundary.md)：确定 Proactive Engine 独立于 `ChatService`，避免伪造用户回合和污染响应式事务语义。
+- [ADR-005 Proactive Runtime](ADR/005_proactive_runtime.md)：确定生产主动行为使用独立 `ProactiveRuntime`、Proactive-owned operational state 与显式 Trigger ingress。
 
 ## 3. Domain Documentation
 
@@ -52,8 +53,9 @@ Agent Runtime 文档描述 Context 如何被读取、组合并交给 Prompt Form
 ### Proactive
 
 - [PROACTIVE_BEHAVIOR_ARCHITECTURE.md](PROACTIVE_BEHAVIOR_ARCHITECTURE.md)：设计 Trigger、Policy、Context、Message Generation 与 Delivery Port 的主动行为边界。
+- [PROACTIVE_RUNTIME_ARCHITECTURE.md](PROACTIVE_RUNTIME_ARCHITECTURE.md)：定义独立 Proactive Runtime、授权/频控/幂等状态、显式 ingress、生产装配与迁移边界。
 
-当前 Proactive 已具备可测试的基础链路，但生产调度、真实 Delivery 和用户反馈闭环仍属于 Current / Remaining 或 Planned / Future。
+当前 Proactive 已具备状态感知的独立 Runtime、显式 ingress 和可选生产装配；持久化 State Adapter、生产调度、真实 Delivery 和用户反馈闭环仍属于 Current / Remaining 或 Planned / Future。
 
 ### Voice
 

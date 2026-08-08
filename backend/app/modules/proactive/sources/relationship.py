@@ -22,5 +22,6 @@ class RelationshipTriggerSource:
             user_id=state.user_id,
             trigger_type=TriggerType.RELATIONSHIP,
             reason="It has been a while. How have you been?",
+            reason_code="relationship.inactivity_threshold",
             metadata={"priority": 0.7},
         )

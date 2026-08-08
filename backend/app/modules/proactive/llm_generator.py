@@ -63,7 +63,9 @@ class LLMProactiveGenerator:
         return self.template.format(
             name=context.identity.profile.name,
             identity=context.identity.profile.identity,
-            trigger_reason=context.trigger.reason,
+            trigger_reason=(
+                context.trigger.reason_code or context.trigger.reason
+            ),
             memories=memories,
             relationship=relationship_text,
             emotion=emotion_text,

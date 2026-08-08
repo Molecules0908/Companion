@@ -49,7 +49,7 @@ Desktop / Future Hardware
 当前尚未完成：
 
 - Proactive Scheduler、生产触发调度和真实 Delivery Adapter；
-- Proactive Engine 在生产 Runtime Builder 中的装配；
+- Proactive State 的持久化 Repository Adapter 与进程重启恢复；
 - 完整 Memory Lifecycle 生产服务；
 - 统一的 Hardware Runtime；
 - 自主 LLM 循环或不受控的后台 Agent。
@@ -136,7 +136,7 @@ Renderer 不应直接访问 Backend/Voice Server URL、Node API 或 `ipcRenderer
 | Voice reference/context | Backend Identity/Voice Domain | Backend 只保存轻量引用和生成上下文，不复制 Voice Profile 资源 |
 | Avatar | Backend Avatar Domain / `AvatarState` | `avatar_id` 维度运行状态；Renderer 只消费状态，不是持久化真源 |
 | Conversation | Backend Conversation Domain | 当前对话消息和会话历史 |
-| Proactive operational state | 尚未建立 | Future；不得混入 Memory、Relationship 或 Emotion |
+| Proactive operational state | Backend Proactive Domain | Domain models、Service 与 Repository contracts 已建立；持久化 Adapter 尚未实现，不得混入 Memory、Relationship 或 Emotion |
 
 ### 3.2 Identity 与 Runtime State 边界
 
@@ -251,7 +251,7 @@ Avatar 与真实资产渲染、硬件表现的完整统一仍在演进。
 
 Voice Server Character/Persona API 已存在，但不进入 Backend Canonical Identity Runtime。
 
-### 4.9 Proactive — Current Foundation
+### 4.9 Proactive — Current Runtime Foundation
 
 当前已实现：
 
@@ -265,18 +265,23 @@ Voice Server Character/Persona API 已存在，但不进入 Backend Canonical Id
 - `AsyncProactiveMessageGenerator` 与 `LLMProactiveGenerator`；
 - 固定 proactive prompt；
 - `ProactiveEngine.handle_contextual()` 同步/异步 Generator 兼容；
-- `ProactiveMessageDeliveryPort` 与测试用 `FakeDelivery`。
+- `ProactiveMessageDeliveryPort` 与测试用 `FakeDelivery`；
+- `ProactivePreference`、`ProactiveRuntimeState` 与 `ProactiveDeliveryRecord`；
+- consent、quiet hours、cooldown、budget、idempotency、lease 与 Delivery transition 规则；
+- 独立 `ProactiveRuntime` 与显式 `submit(trigger)` ingress；
+- `CompanionRuntime.submit_proactive()` 与生产 Runtime Builder 可选装配；
+- 默认关闭、显式 Delivery/State Repository 注入和 Proactive failure isolation；
+- 结构化 `reason_code`、`context_hint` 与 subject reference 生产 ingress。
 
 当前尚未实现或装配：
 
 - Scheduler；
-- 生产 Trigger ingress；
-- 生产 Runtime Builder 中的 Proactive Engine 装配；
 - 真实 Desktop/Hardware Delivery Adapter；
-- 频率状态、静默时段持久化和用户授权设置；
+- Proactive Preference/Runtime/Delivery State 的持久化 Adapter；
+- 用户设置 API/UI 与进程重启恢复；
 - Push、Notification 或 Hardware wake-up。
 
-因此当前生产系统仍以响应式 Chat 为主，Proactive 是可测试的领域基础，不是已上线的自动主动陪伴链路。
+因此当前生产系统仍以响应式 Chat 为主。Proactive 已成为可显式启用和提交 Trigger 的生产 Runtime capability，但没有 Scheduler、durable State Adapter 或真实 Delivery，不会自行运行，也尚未形成最终用户主动陪伴闭环。
 
 ## 5. Current Runtime Flow
 
@@ -348,18 +353,24 @@ Desktop AudioPlayer
 
 文字输入默认只显示文字；麦克风发起的轮次可自动进行 TTS。TTS 失败不应影响 Chat、Memory、Relationship、Emotion 或 Avatar 的既有结果。
 
-### 5.3 Proactive Runtime Foundation
+### 5.3 Proactive Runtime
 
-已实现、可显式调用的领域流程：
+已实现、可显式调用并可由生产 Composition Root 装配的流程：
 
 ```text
 TriggerSignal
+  ↓
+ProactiveRuntime.submit()
+  ├── consent / quiet hours
+  ├── cooldown / budget
+  ├── idempotency / lease
+  └── Delivery Record
   ↓
 ProactivePolicy
   ↓ allowed
 ProactiveContextBuilder
   ├── IdentityResolver
-  ├── MemoryProvider.retrieve(trigger.reason)
+  ├── MemoryProvider.retrieve(context_hint / reason_code)
   ├── RelationshipProvider
   └── EmotionProvider
   ↓
@@ -372,7 +383,7 @@ ProactiveMessage
 ProactiveMessageDeliveryPort
 ```
 
-当前生产缺少触发入口、调度、Composition Root 装配和真实 Delivery，因此该流程不会自行运行。
+当前生产缺少 Scheduler、持久化 Proactive State Adapter 和真实 Delivery，因此该流程只能通过显式 ingress 运行，不会自行调度。
 
 ## 6. Current Development Stage
 
@@ -394,10 +405,12 @@ ProactiveMessageDeliveryPort
 | 能力 | 状态 |
 | --- | --- |
 | 主动发现的 Trigger Source 基础 | Current |
-| 上下文聚合与 LLM Generator | Current，尚未生产装配 |
+| 上下文聚合与 LLM Generator | Current，已由可选 Proactive Runtime 装配 |
 | 主动表达 Delivery Port | Current interface / Fake only |
-| Scheduler 与真实触发入口 | Future |
-| Frequency Control 与用户授权 | Future |
+| 显式 Trigger ingress | Current |
+| Proactive Runtime composition | Current，默认关闭且要求显式 Adapter |
+| Frequency Control 与用户授权 Domain | Current foundation / durable Adapter Future |
+| Scheduler | Future |
 | 反馈学习闭环 | Future |
 | Desktop/Hardware 主动投递 | Future |
 

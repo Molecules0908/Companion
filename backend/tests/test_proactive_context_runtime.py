@@ -142,6 +142,41 @@ def test_builder_creates_complete_context_from_existing_providers() -> None:
     assert memory.calls == [("user-1", "Check on the exam")]
 
 
+def test_builder_uses_structured_context_hint_for_retrieval() -> None:
+    builder, _, memory, _, _ = make_builder()
+    trigger = TriggerSignal(
+        signal_id="signal-1",
+        user_id="user-1",
+        trigger_type=TriggerType.MEMORY,
+        reason="legacy internal reason",
+        reason_code="memory.follow_up_due",
+        context_hint="exam follow-up",
+        metadata={"priority": 0.8},
+    )
+
+    context = asyncio.run(builder.build(trigger))
+
+    assert context.trigger.reason_code == "memory.follow_up_due"
+    assert memory.calls == [("user-1", "exam follow-up")]
+
+
+def test_fake_generator_uses_reason_code_not_legacy_reason() -> None:
+    builder, _, _, _, _ = make_builder()
+    trigger = TriggerSignal(
+        signal_id="signal-1",
+        user_id="user-1",
+        trigger_type=TriggerType.MEMORY,
+        reason="private internal reason",
+        reason_code="memory.follow_up_due",
+        metadata={"priority": 0.8},
+    )
+    context = asyncio.run(builder.build(trigger))
+
+    message = FakeProactiveGenerator().generate(context)
+
+    assert message == "Momo: memory.follow_up_due"
+
+
 def test_fake_generator_uses_identity_and_trigger_deterministically() -> None:
     builder, _, _, _, _ = make_builder()
     context = asyncio.run(builder.build(make_trigger()))

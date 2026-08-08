@@ -136,6 +136,12 @@ class CompleteRepository:
     def create_if_absent(self, record: object) -> DeliveryCreateResult:
         return DeliveryCreateResult(created=True, record=record)  # type: ignore[arg-type]
 
+    def list_delivered(self, user_id: str) -> tuple[object, ...]:
+        return ()
+
+    def account_delivery(self, *args: object) -> object:
+        raise NotImplementedError
+
     def mutate(self, *args: object) -> object:
         raise NotImplementedError
 
@@ -309,6 +315,22 @@ def test_runtime_state_transitions_cooldown_and_budget() -> None:
     assert recorded.delivered_count == 1
     assert recorded.budget_window_start == NOW
     assert recorded.last_delivered_at == NOW
+
+
+def test_runtime_state_records_evaluation_outcome() -> None:
+    service = ProactiveStateService()
+    state = ProactiveRuntimeState(
+        user_id="user-1",
+        scope_type=RuntimeScopeType.USER,
+        scope_key="user-1",
+    )
+
+    evaluated = service.record_evaluation(state, now=NOW, allowed=False)
+    allowed = service.record_evaluation(evaluated, now=NOW, allowed=True)
+
+    assert evaluated.last_evaluated_at == NOW
+    assert evaluated.last_allowed_at is None
+    assert allowed.last_allowed_at == NOW
 
 
 def make_delivery_record(

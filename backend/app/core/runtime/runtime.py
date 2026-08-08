@@ -12,6 +12,12 @@ from app.core.events import (
     EventBus,
 )
 from app.core.orchestrator.orchestrator import ConversationOrchestrator
+from app.modules.proactive.models import TriggerSignal
+from app.modules.proactive.runtime import (
+    ProactiveExecutionResult,
+    ProactiveExecutionStatus,
+    ProactiveRuntime,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -30,10 +36,25 @@ class CompanionRuntime:
         orchestrator: ConversationOrchestrator,
         event_bus: EventBus,
         agent_controller: AgentController | None = None,
+        proactive_runtime: ProactiveRuntime | None = None,
     ):
         self.orchestrator = orchestrator
         self.event_bus = event_bus
         self.agent_controller = agent_controller
+        self.proactive_runtime = proactive_runtime
+
+    async def submit_proactive(
+        self,
+        trigger: TriggerSignal,
+    ) -> ProactiveExecutionResult:
+        """Submit one explicit trigger without creating a chat turn."""
+
+        if self.proactive_runtime is None:
+            return ProactiveExecutionResult(
+                status=ProactiveExecutionStatus.SUPPRESSED,
+                reason="runtime_not_configured",
+            )
+        return await self.proactive_runtime.submit(trigger)
 
     async def chat(
         self,

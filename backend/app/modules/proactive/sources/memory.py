@@ -20,5 +20,7 @@ class MemoryTriggerSource:
             user_id=user_id,
             trigger_type=TriggerType.MEMORY,
             reason=f"Follow up on: {memory.content}",
+            reason_code="memory.follow_up_due",
+            context_hint=memory.content,
             metadata={"priority": memory.importance},
         )

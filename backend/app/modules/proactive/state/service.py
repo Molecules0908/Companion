@@ -137,6 +137,22 @@ class ProactiveStateService:
             raise ValueError("cooldown deadline must not be before now")
         return replace(state, cooldown_until=until, updated_at=now)
 
+    def record_evaluation(
+        self,
+        state: ProactiveRuntimeState,
+        *,
+        now: datetime,
+        allowed: bool,
+    ) -> ProactiveRuntimeState:
+        if not isinstance(allowed, bool):
+            raise TypeError("allowed must be a boolean")
+        return replace(
+            state,
+            last_evaluated_at=now,
+            last_allowed_at=(now if allowed else state.last_allowed_at),
+            updated_at=now,
+        )
+
     def record_delivery(
         self,
         state: ProactiveRuntimeState,

@@ -12,5 +12,6 @@ class EmotionTriggerSource:
             user_id=state.user_id,
             trigger_type=TriggerType.EMOTION,
             reason="I wanted to check in with you.",
+            reason_code="emotion.check_in_candidate",
             metadata={"priority": state.intensity},
         )
