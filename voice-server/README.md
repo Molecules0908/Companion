@@ -45,3 +45,30 @@ FunASR models are cached outside the repository in the operating-system user
 data directory. Set `COMPANION_VOICE_DATA_DIR` to override that root. Set
 `COMPANION_ASR_ALLOW_DOWNLOAD=false` to require an existing cache and prohibit
 model downloads; a missing cache is then reported as `not_found`.
+
+## CosyVoice2 zero-shot validation
+
+The local validation entry uses `CosyVoice2-0.5B` with a zero-shot reference
+speaker. It is intentionally separate from the production `/tts` provider
+selection and does not modify CosyVoice source code.
+
+The initial voice profile lives at `voices/default/config.json`. Additional
+profile directories can be added later without changing the minimal provider.
+
+Run the unit-level provider test without loading the real model:
+
+```powershell
+uv run pytest tests/test_cosyvoice.py -q
+```
+
+Run the real model validation with the Python environment in which CosyVoice
+is importable:
+
+```powershell
+$env:PYTHONPATH = "D:/Projects/AI/CosyVoice"
+python tests/test_cosyvoice.py
+```
+
+The real run loads `D:/Projects/AI/Models/CosyVoice2-0.5B`, uses
+`D:/Projects/AI/CosyVoice/asset/zero_shot_prompt.wav`, and writes the generated
+PCM WAV to `output/test.wav`.

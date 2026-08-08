@@ -1,0 +1,7 @@
+{
+    "id": "test_voice",
+    "name": "我的声音",
+    "description": "用户自定义声音测试",
+    "prompt_audio": "prompt.wav",
+    "prompt_text": "你好，我是你的AI伙伴，很高兴认识你。"
+}

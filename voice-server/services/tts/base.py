@@ -1,5 +1,7 @@
 from typing import Any, Mapping, Protocol, runtime_checkable
 
+from services.tts.models import AudioResult
+
 
 @runtime_checkable
 class TTSProvider(Protocol):
@@ -10,4 +12,4 @@ class TTSProvider(Protocol):
         text: str,
         voice_profile: Mapping[str, Any] | None = None,
         voice_style: Mapping[str, Any] | None = None,
-    ) -> bytes: ...
+    ) -> AudioResult: ...

@@ -1,0 +1,7 @@
+{
+  "id": "default",
+  "name": "Default",
+  "description": "默认陪伴声音",
+  "prompt_audio": "prompt.wav",
+  "prompt_text": "希望你以后能够做的比我还好呦。"
+}
